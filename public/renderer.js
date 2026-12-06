@@ -1,0 +1,146 @@
+const COLORS = ['#ff8054', '#b7ec74', '#76a9ff', '#d99aff', '#ffd166', '#5bd8cb', '#ff6e7a', '#a7b5c5'];
+const ANGLES = {N: -Math.PI / 2, NE: -Math.PI / 4, E: 0, SE: Math.PI / 4, S: Math.PI / 2, SW: 3 * Math.PI / 4, W: Math.PI, NW: -3 * Math.PI / 4, STAY: 0};
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+export class ArenaRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.previous = null;
+    this.current = null;
+    this.receivedAt = 0;
+    this.interval = 50;
+    this.effects = [];
+    this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.resize = this.resize.bind(this);
+    this.observer = new ResizeObserver(this.resize);
+    this.observer.observe(canvas.parentElement);
+    this.resize();
+  }
+
+  resize() {
+    const rect = this.canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    this.canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    this.dpr = dpr;
+  }
+
+  setSnapshot(snapshot) {
+    const now = performance.now();
+    if (this.current) {
+      this.interval = clamp(now - this.receivedAt, 25, 200);
+      this.previous = this.current;
+    } else {
+      this.previous = snapshot;
+    }
+    this.current = snapshot;
+    this.receivedAt = now;
+  }
+
+  addEvents(events) {
+    if (!this.current || this.reducedMotion) return;
+    const now = performance.now();
+    for (const event of events) {
+      let x, y, color = '#ff8054';
+      if (event.target) {
+        const tank = this.current.tanks.find(item => item.id === event.target);
+        if (tank) { x = tank.x; y = tank.y; color = COLORS[this.current.tanks.indexOf(tank) % COLORS.length]; }
+      } else if (event.source) {
+        const tank = this.current.tanks.find(item => item.id === event.source);
+        if (tank) { x = tank.x; y = tank.y; }
+      }
+      if (event.tanks) {
+        const points = this.current.tanks.filter(item => event.tanks.includes(item.id));
+        if (points.length) {
+          x = points.reduce((sum, tank) => sum + tank.x, 0) / points.length;
+          y = points.reduce((sum, tank) => sum + tank.y, 0) / points.length;
+        }
+      }
+      if (x === undefined) continue;
+      const count = event.type === 'SHOT' ? 5 : 24;
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2 + (event.target || event.source || '').length;
+        const speed = 25 + (i * 37 % 65);
+        this.effects.push({x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+          start: now, duration: event.type === 'SHOT' ? 180 : 650,
+          color: i % 3 ? color : '#ffe0a3', size: 2 + i % 3});
+      }
+    }
+    if (this.effects.length > 160) this.effects.splice(0, this.effects.length - 160);
+  }
+
+  entityAt(entities, id) {
+    return (entities || []).find(item => item.id === id);
+  }
+
+  position(entity, alpha) {
+    const old = this.entityAt(this.previous?.tanks, entity.id) || this.entityAt(this.previous?.bullets, entity.id);
+    if (!old) return {x: entity.x, y: entity.y};
+    return {x: old.x + (entity.x - old.x) * alpha, y: old.y + (entity.y - old.y) * alpha};
+  }
+
+  draw(now) {
+    if (!this.current) return;
+    const snapshot = this.current;
+    const ctx = this.ctx;
+    const width = snapshot.map_width, height = snapshot.map_height;
+    const scaleX = this.canvas.width / width, scaleY = this.canvas.height / height;
+    const alpha = this.reducedMotion ? 1 : clamp((now - this.receivedAt) / this.interval, 0, 1);
+    ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+    const background = ctx.createLinearGradient(0, 0, width, height);
+    background.addColorStop(0, '#10242c'); background.addColorStop(1, '#0a171f');
+    ctx.fillStyle = background; ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = 'rgba(115,155,165,.09)'; ctx.lineWidth = 1;
+    for (let x = 0; x <= width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
+    for (let y = 0; y <= height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
+    ctx.strokeStyle = '#3e5965'; ctx.lineWidth = 3; ctx.strokeRect(1.5, 1.5, width - 3, height - 3);
+
+    for (const wall of snapshot.walls || []) {
+      ctx.fillStyle = '#263b46'; ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+      ctx.fillStyle = '#38525d'; ctx.fillRect(wall.x + 2, wall.y + 2, wall.w - 4, 3);
+      ctx.strokeStyle = '#111e25'; ctx.lineWidth = 2; ctx.strokeRect(wall.x + 1, wall.y + 1, wall.w - 2, wall.h - 2);
+    }
+    for (const bullet of snapshot.bullets || []) {
+      const point = this.position(bullet, alpha);
+      ctx.strokeStyle = 'rgba(255,207,117,.45)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(point.x - bullet.vx * .035, point.y - bullet.vy * .035); ctx.lineTo(point.x, point.y); ctx.stroke();
+      ctx.fillStyle = '#ffe2a1'; ctx.beginPath(); ctx.arc(point.x, point.y, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    snapshot.tanks.forEach((tank, index) => this.drawTank(tank, index, alpha));
+    this.effects = this.effects.filter(effect => now - effect.start < effect.duration);
+    for (const effect of this.effects) {
+      const t = (now - effect.start) / effect.duration;
+      ctx.globalAlpha = 1 - t;
+      ctx.fillStyle = effect.color;
+      ctx.beginPath(); ctx.arc(effect.x + effect.vx * t, effect.y + effect.vy * t, effect.size * (1 - t * .4), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawTank(tank, index, alpha) {
+    const ctx = this.ctx;
+    const point = this.position(tank, alpha);
+    const color = COLORS[index % COLORS.length];
+    ctx.save(); ctx.translate(point.x, point.y);
+    if (!tank.alive) {
+      ctx.globalAlpha = .48; ctx.strokeStyle = '#70808a'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(-12, -12); ctx.lineTo(12, 12); ctx.moveTo(12, -12); ctx.lineTo(-12, 12); ctx.stroke();
+      ctx.fillStyle = '#29353b'; ctx.fillRect(-14, -10, 28, 20);
+      ctx.restore(); return;
+    }
+    ctx.rotate(ANGLES[tank.angle] ?? 0);
+    ctx.fillStyle = '#081116'; ctx.fillRect(-18, -15, 36, 8); ctx.fillRect(-18, 7, 36, 8);
+    ctx.fillStyle = color; ctx.fillRect(-15, -14, 29, 28);
+    ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(-12, -11, 23, 5);
+    ctx.fillStyle = '#14232b'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(25, 0); ctx.stroke();
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.textAlign = 'center'; ctx.font = '600 11px "Open Sans", sans-serif';
+    ctx.fillStyle = '#071217'; ctx.fillRect(point.x - 39, point.y - 34, 78, 17);
+    ctx.fillStyle = color; ctx.fillText(tank.name, point.x, point.y - 22);
+    ctx.fillStyle = '#14262d'; ctx.fillRect(point.x - 22, point.y + 24, 44, 5);
+    ctx.fillStyle = tank.hp > 30 ? color : '#ff5f56'; ctx.fillRect(point.x - 22, point.y + 24, 44 * tank.hp / tank.max_hp, 5);
+  }
+}
