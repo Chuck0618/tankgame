@@ -1,8 +1,10 @@
 import { ArenaRenderer } from './renderer.js';
+import { ArenaAudio } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const COLORS = ['#ff8054', '#b7ec74', '#76a9ff', '#d99aff', '#ffd166', '#5bd8cb', '#ff6e7a', '#a7b5c5'];
 const renderer = new ArenaRenderer($('arena'));
+const audio = new ArenaAudio('tankArenaSpectator');
 let latest = null;
 let delay = 400;
 let lastEventFrame = 0;
@@ -17,6 +19,7 @@ function processVisualEvents(snapshot) {
   if (!snapshot.events?.length || snapshot.frame_id <= lastEventFrame) return;
   lastEventFrame = snapshot.frame_id;
   renderer.addEvents(snapshot.events);
+  audio.play(snapshot.events);
 }
 
 function renderStandings(snapshot) {
@@ -142,6 +145,27 @@ function render(snapshot) {
   window.__ARENA_READY__ = true;
 }
 
+function updateAudio() {
+  $('spectatorMuteBtn').textContent = audio.muted ? 'Audio off' : 'Audio on';
+  $('spectatorMuteBtn').setAttribute('aria-pressed', String(audio.muted));
+  $('spectatorMuteBtn').setAttribute('aria-label', audio.muted ? 'Enable spectator music and effects' : 'Mute spectator music and effects');
+  $('spectatorMusicTrackBtn').textContent = `Music: ${audio.trackLabel()}`;
+  $('spectatorMusicTrackBtn').setAttribute('aria-label', `Spectator music ${audio.trackLabel()}; switch track independently`);
+}
+
+$('spectatorMuteBtn').addEventListener('click', async () => {
+  await audio.unlock();
+  audio.toggle();
+  updateAudio();
+  if (!audio.muted) audio.tone(520, .08, 'triangle', .035, 760);
+});
+$('spectatorMusicTrackBtn').addEventListener('click', async () => {
+  await audio.unlock();
+  audio.cycleTrack();
+  updateAudio();
+});
+document.addEventListener('pointerdown', () => { audio.unlock(); }, {once: true});
+
 function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/spectator`);
   ws.onopen = () => {
@@ -166,6 +190,8 @@ window.__arenaProbe = () => ({ready: Boolean(window.__ARENA_READY__), status: la
   activeEffects: [...new Set(renderer.effects.map(effect => effect.kind))],
   walls: latest?.walls || [], tanks: latest?.tanks || [], rankings: rankingsData.players,
   history: rankingsData.history || [],
+  muted: audio.muted, musicPlaying: audio.isMusicPlaying(), musicStep: audio.step,
+  musicTrack: audio.track,
   settlementVisible: Boolean(latest?.status === 'ended' && !$('spectatorSettlement').hidden)});
 function frame(now) { renderer.draw(now); requestAnimationFrame(frame); }
-loadRankings(); connect(); requestAnimationFrame(frame);
+updateAudio(); loadRankings(); connect(); requestAnimationFrame(frame);

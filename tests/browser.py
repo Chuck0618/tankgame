@@ -289,7 +289,16 @@ with sync_playwright() as p:
         assert spectator.locator('.strategy-panel').count() == 0
         assert spectator.locator('.participant-panel').count() == 0
         assert spectator.locator('.control-deck').count() == 0
-        assert spectator.locator('button').count() == 0
+        assert spectator.locator('button').count() == 2  # Audio-only controls; no match controls.
+        assert spectator.locator('.spectator-audio-controls').is_visible()
+        spectator.locator('#spectatorMusicTrackBtn').click()
+        spectator.wait_for_function("window.__arenaProbe().musicTrack==='overdrive' && window.__arenaProbe().musicPlaying===true")
+        spectator.locator('#spectatorMuteBtn').click()
+        spectator.wait_for_function('window.__arenaProbe().muted===true')
+        assert probe()['musicTrack'] == 'pulse' and probe()['muted'] is False
+        spectator.locator('#spectatorMuteBtn').click()
+        spectator.wait_for_function('window.__arenaProbe().muted===false && window.__arenaProbe().musicPlaying===true')
+        assert probe()['musicTrack'] == 'pulse' and probe()['muted'] is False
         assert spectator.locator('.standing').count() >= 4
         assert 'Preparation' not in spectator.locator('body').inner_text()
         # The read-only page must run the same visual-event pipeline as the control room.

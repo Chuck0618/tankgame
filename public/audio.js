@@ -1,5 +1,6 @@
 export class ArenaAudio {
-  constructor() {
+  constructor(storagePrefix = 'tankArena') {
+    this.storagePrefix = storagePrefix;
     this.context = null;
     this.master = null;
     this.musicBus = null;
@@ -11,12 +12,12 @@ export class ArenaAudio {
   }
 
   readMuted() {
-    try { return localStorage.getItem('tankArena.muted') === 'true'; }
+    try { return localStorage.getItem(`${this.storagePrefix}.muted`) === 'true'; }
     catch { return false; }
   }
 
   readTrack() {
-    try { return localStorage.getItem('tankArena.musicTrack') === 'overdrive' ? 'overdrive' : 'pulse'; }
+    try { return localStorage.getItem(`${this.storagePrefix}.musicTrack`) === 'overdrive' ? 'overdrive' : 'pulse'; }
     catch { return 'pulse'; }
   }
 
@@ -24,7 +25,7 @@ export class ArenaAudio {
 
   cycleTrack() {
     this.track = this.track === 'pulse' ? 'overdrive' : 'pulse';
-    try { localStorage.setItem('tankArena.musicTrack', this.track); } catch { /* Optional storage. */ }
+    try { localStorage.setItem(`${this.storagePrefix}.musicTrack`, this.track); } catch { /* Optional storage. */ }
     this.step = 0;
     if (this.context) this.nextNoteTime = this.context.currentTime + .06;
     return this.track;
@@ -48,7 +49,7 @@ export class ArenaAudio {
 
   toggle() {
     this.muted = !this.muted;
-    try { localStorage.setItem('tankArena.muted', String(this.muted)); } catch { /* Optional storage. */ }
+    try { localStorage.setItem(`${this.storagePrefix}.muted`, String(this.muted)); } catch { /* Optional storage. */ }
     if (this.master && this.context) {
       this.master.gain.setTargetAtTime(this.muted ? 0 : .9, this.context.currentTime, .025);
     }

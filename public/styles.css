@@ -110,3 +110,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .spectator-records .rankings-table{max-width:100%;overflow-x:auto}
 
 @media(max-width:520px){.secondary-controls{flex-wrap:wrap}.secondary-controls .button{min-width:0}}
+
+.spectator-audio-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 12px;border-top:1px solid var(--line);background:#101c25}
+.spectator-audio-controls>span{margin-right:auto;color:var(--muted);font-size:9px;letter-spacing:.1em}
+.spectator-audio-controls .button{min-height:38px;padding:7px 12px;font-size:11px}
+@media(max-width:520px){.spectator-audio-controls>span{flex-basis:100%;margin-right:0}.spectator-audio-controls .button{flex:1;min-width:0}}

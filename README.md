@@ -115,7 +115,7 @@ Both datasets survive server restarts. They are outside the public mount and exc
 
 Completed matches write `replays/replay-TIMESTAMP.json` and `replays/latest.json`. **Watch replay** loads the latest authoritative frames and supports pause, seeking, and exit. Replaying never controls the live engine.
 
-Open `/spectator` for a read-only audience view. It includes win-rate bands, the full **Multi-match rankings** and **Recent match history** tables, and a settlement overlay with the winner or draw, current entrants' career records, and the ten-second restart countdown. The server ignores every control message on `/ws/spectator`; hiding buttons is not the only protection.
+Open `/spectator` for a read-only audience view with independent Audio and Pulse/Overdrive controls, match sound effects, and separate `tankArenaSpectator.*` preferences. It includes win-rate bands, the full **Multi-match rankings** and **Recent match history** tables, and a settlement overlay with the winner or draw, current entrants' career records, and the ten-second restart countdown. The server ignores every control message on `/ws/spectator`; hiding buttons is not the only protection.
 
 ## Custom AI code
 
