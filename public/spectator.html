@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0c141c"><title>Tank Arena — Spectator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230c141c'/%3E%3Cpath d='M13 25h38v24H13zM20 16h24v12H20zM32 18V8' fill='%23ff8054' stroke='%23ff8054' stroke-width='4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css"><script type="module" src="/spectator.js"></script>
+</head>
+<body>
+  <header class="topbar"><div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><div><strong>TANK <em>ARENA</em></strong><span>PUBLIC SPECTATOR CHANNEL</span></div></div><div class="connection" id="connection"><span class="status-dot"></span><span id="connectionText">Connecting</span></div></header>
+  <main class="spectator-shell">
+    <section class="spectator-heading"><div><span class="eyebrow">READ-ONLY LIVE FEED</span><h1>Watch the code compete.</h1></div><div class="match-metrics"><div><span>TIME LEFT</span><strong id="timeLeft">—</strong></div><div><span>FRAME</span><strong id="frameId">—</strong></div></div></section>
+    <div class="spectator-layout">
+      <section class="arena-panel"><div class="canvas-wrap"><canvas id="arena" aria-label="Read-only tank match"></canvas></div><div class="status-line" id="statusLine">Connecting to the spectator channel…</div></section>
+      <aside class="spectator-side"><div class="section-heading"><h2>Competitors</h2><span id="aliveCount">—</span></div><div class="standings-head"><span>Tank</span><span>K</span><span>HP</span><span>Ammo</span></div><div id="standings" class="standings"></div><p class="spectator-status" id="matchStatus">Preparation</p></aside>
+    </div>
+    <footer class="footer"><span>READ ONLY · NO MATCH OR STRATEGY CONTROLS</span><span>Authoritative C++ simulation</span></footer>
+  </main>
+</body>
+</html>

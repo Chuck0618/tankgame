@@ -41,6 +41,7 @@ function eventText(snapshot, event) {
   if (event.type === 'DESTROY') return `${tankName(snapshot, event.target)} destroyed by ${tankName(snapshot, event.source)}`;
   if (event.type === 'COLLISION') return `Collision: ${event.tanks.map(id => tankName(snapshot, id)).join(' + ')}`;
   if (event.type === 'WALL_HIT') return 'A bullet hit a wall';
+  if (event.type === 'WALL_DAMAGE') return `${tankName(snapshot, event.target)} is taking wall damage · ${event.hp} HP`;
   if (event.type === 'MATCH_END') return `Winner: ${event.winner_name || 'none'}`;
   return event.type;
 }
@@ -89,8 +90,9 @@ function renderStandings(snapshot) {
     copy.append(strong, small); name.append(swatch, copy);
     const kills = document.createElement('span'); kills.className = 'kills'; kills.textContent = tank.kills;
     const hp = document.createElement('span'); hp.className = 'hp'; hp.textContent = `${tank.hp}`;
+    const ammo = document.createElement('span'); ammo.className = 'ammo'; ammo.textContent = tank.ammo_infinite ? '∞' : String(tank.ammo);
     const action = document.createElement('span'); action.className = 'action'; action.textContent = tank.last_action;
-    row.append(name, kills, hp, action); standings.append(row);
+    row.append(name, kills, hp, ammo, action); standings.append(row);
   }
   $('aliveCount').textContent = `${snapshot.tanks.filter(tank => tank.alive).length} alive`;
 }
@@ -286,6 +288,7 @@ document.addEventListener('keydown', event => {
 
 let strategyPlayers = {};
 let strategyDefinitions = [];
+let strategyDefaultCode = '';
 let selectedPlayer = '';
 
 async function strategyRequest(body) {
@@ -314,6 +317,12 @@ function renderStrategyEditor() {
   if (!config) return;
   $('strategyEnabled').checked = config.enabled !== false;
   $('strategyFire').checked = config.fire !== false;
+  const codeMode = config.mode === 'code';
+  $('strategyMode').value = codeMode ? 'code' : 'tree';
+  $('strategyNodeHead').hidden = codeMode;
+  $('strategyNodes').hidden = codeMode;
+  $('strategyCodeWrap').hidden = !codeMode;
+  if (codeMode) $('strategyCode').value = config.code || strategyDefaultCode;
   const active = Array.isArray(config.nodes) ? config.nodes : [];
   const activeSet = new Set(active);
   const definitions = [
@@ -357,6 +366,7 @@ async function loadStrategies() {
     const data = await strategyRequest();
     strategyPlayers = data.players || {};
     strategyDefinitions = data.definitions || [];
+    strategyDefaultCode = data.default_code || '';
     if (!strategyPlayers[selectedPlayer]) selectedPlayer = Object.keys(strategyPlayers)[0] || '';
     renderPlayerTabs(); renderStrategyEditor();
   } catch (error) {
@@ -364,15 +374,26 @@ async function loadStrategies() {
   }
 }
 
+$('strategyMode').addEventListener('change', () => {
+  const codeMode = $('strategyMode').value === 'code';
+  $('strategyNodeHead').hidden = codeMode;
+  $('strategyNodes').hidden = codeMode;
+  $('strategyCodeWrap').hidden = !codeMode;
+  if (codeMode && !$('strategyCode').value.trim()) $('strategyCode').value = strategyDefaultCode;
+  $('strategyStatus').textContent = codeMode ? 'Python code will become the client\'s main strategy after saving.' : 'Behavior-tree mode selected.';
+});
+
 $('saveStrategyBtn').addEventListener('click', async () => {
   if (!selectedPlayer) return;
   const button = $('saveStrategyBtn'); button.disabled = true;
   const rows = [...$('strategyNodes').children];
   const config = {
+    mode: $('strategyMode').value,
     enabled: $('strategyEnabled').checked,
     fire: $('strategyFire').checked,
     nodes: rows.filter(row => row.querySelector('input').checked).map(row => row.dataset.id),
   };
+  if (config.mode === 'code') config.code = $('strategyCode').value;
   try {
     const data = await strategyRequest({player: selectedPlayer, config});
     strategyPlayers = data.players;
@@ -394,6 +415,39 @@ $('resetStrategyBtn').addEventListener('click', async () => {
   } catch (error) { $('strategyStatus').textContent = `Reset failed: ${error.message}`; }
 });
 
+let matchSettings = {};
+
+function renderMatchSettings() {
+  $('ammoLimit').value = matchSettings.ammo_limit ?? 30;
+  $('ammoInfinite').checked = Boolean(matchSettings.ammo_infinite);
+  $('wallDamageRate').value = matchSettings.wall_damage_rate ?? 5;
+  $('ammoLimit').disabled = Boolean(matchSettings.ammo_infinite);
+}
+
+async function loadMatchSettings() {
+  try {
+    const response = await fetch('/api/settings');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    matchSettings = await response.json(); renderMatchSettings();
+  } catch (error) { $('settingsStatus').textContent = `Rules load failed: ${error.message}`; }
+}
+
+$('ammoInfinite').addEventListener('change', () => { $('ammoLimit').disabled = $('ammoInfinite').checked; });
+$('saveSettingsBtn').addEventListener('click', async () => {
+  const button = $('saveSettingsBtn'); button.disabled = true;
+  const body = {ammo_limit: Number($('ammoLimit').value), ammo_infinite: $('ammoInfinite').checked,
+                wall_damage_rate: Number($('wallDamageRate').value)};
+  try {
+    const response = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    matchSettings = data; renderMatchSettings();
+    $('settingsStatus').textContent = 'Rules applied to the live engine.';
+    toast('Match rules updated.');
+  } catch (error) { $('settingsStatus').textContent = `Apply failed: ${error.message}`; }
+  finally { button.disabled = false; }
+});
+
 window.__arenaProbe = () => ({
   ready: Boolean(window.__ARENA_READY__), connected, mode,
   status: (replayData ? replayData.snapshots[replayIndex] : lastLive)?.status,
@@ -404,6 +458,7 @@ window.__arenaProbe = () => ({
   selectedPlayer, strategy: selectedPlayer ? strategyPlayers[selectedPlayer] : null,
   connectedClients: lastLive?.tanks.filter(tank => tank.connected).length || 0,
   positions: lastLive ? Object.fromEntries(lastLive.tanks.map(tank => [tank.name, [tank.x, tank.y]])) : {},
+  settings: matchSettings,
 });
 
 function frame(now) {
@@ -422,5 +477,6 @@ function frame(now) {
 
 updateAudio();
 loadStrategies();
+loadMatchSettings();
 connect();
 requestAnimationFrame(frame);

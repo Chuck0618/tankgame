@@ -170,3 +170,44 @@ After a successful update, the server immediately sends the matching AI connecti
 The same configuration is included in `WELCOME` so a reconnecting client receives the latest tree. `enabled=false` disables the built-in autopilot. `fire=false` suppresses firing without disabling movement.
 
 These settings control the built-in behavior-tree client. A custom `--module` strategy owns its own decisions and is not replaced by this configuration.
+
+## Ammo, wall contact, and match settings
+
+Each tank snapshot additionally contains:
+
+- `ammo`: remaining rounds, or `null` when unlimited;
+- `ammo_infinite`: whether the current match uses unlimited ammunition;
+- `wall_touching`: whether the tank is touching a wall or map boundary.
+
+Finite ammunition decrements after each accepted shot. Firing is rejected at zero. `GET /api/settings` reads the live rules, and an HTTP POST updates them without resetting scores:
+
+```json
+{"ammo_limit":30,"ammo_infinite":false,"wall_damage_rate":5}
+```
+
+`ammo_limit` is an integer from 0 to 999. `ammo_infinite` is boolean. `wall_damage_rate` is numeric from 0 to 100 HP per second. Settings are validated and persisted atomically to `config/match.json`. Wall damage accumulates by elapsed time rather than by frame count. A tank destroyed by wall contact emits `DESTROY` with `source: null` and no kill is credited.
+
+Additional event type:
+
+```json
+{"type":"WALL_DAMAGE","target":"T1","hp":94}
+```
+
+## Read-only spectator channel
+
+`GET /spectator` serves the audience page. It uses `/ws/spectator`, which receives the same `GAME_SNAPSHOT` objects as the control viewer but contains no buttons or strategy panels. The server marks this role read-only and ignores every `CONTROL` message received on it. This is both a UI restriction and a server-side restriction.
+
+## Code mode
+
+A player's stored configuration may include:
+
+```json
+{
+  "mode": "code",
+  "enabled": true,
+  "fire": true,
+  "code": "def decide(state):\n    return {\"move\":\"STAY\",\"fire\":False,\"target_id\":None}\n"
+}
+```
+
+`mode` is `tree` or `code`. Code is limited to 20000 bytes and is delivered with `STRATEGY_CONFIG`. The selected independent Python client compiles and caches the source, then calls its `decide(state)` function as the main strategy. Panel `enabled` and `fire` switches still apply. Only trusted code should be accepted; execution occurs in that player's client process and never inside the C++ engine.

@@ -10,6 +10,9 @@ A process-isolated AI tank arena with a **C++17 single-threaded authoritative en
 - Bounded nonblocking state delivery; late, malformed, dead-tank, or invalid-target actions degrade safely
 - Four default independent AI clients: GPT, Claude, Gemini, and DeepSeek
 - Preparation phase with per-client connection indicators and safe random spawn positions
+- Finite or unlimited ammo, live ammo-rule controls, and time-based wall-contact damage
+- Behavior-tree or client-side Python code mode for each player
+- Separate read-only `/spectator` page and `/ws/spectator` channel with server-side control rejection
 - Live strategy-tree editor with player tabs, node enable/disable, priority reordering, fire toggle, save, and reset
 - Saved strategies are validated, persisted to `config/strategies.json`, and sent immediately to the matching client
 - Canvas interpolation, vector tanks, particles, event feed, and synthesized audio
@@ -68,7 +71,23 @@ Available nodes:
 - `random`: choose a seeded random direction periodically
 - `stay`: hold position
 
-Only the selected ordered nodes are saved. The server rejects unknown players, duplicate nodes, unknown node IDs, and invalid field types. Updates are sent immediately through `STRATEGY_CONFIG`. The panel controls the built-in client behavior tree; an external custom `decide()` module remains responsible for its own logic.
+Only the selected ordered nodes are saved. The server rejects unknown players, duplicate nodes, unknown node IDs, and invalid field types. Updates are sent immediately through `STRATEGY_CONFIG`.
+
+For code mode, select **Python code**, edit the complete `decide(state)` source, and save. The selected client compiles and caches that source, then uses it as its main decision function. Autopilot and firing switches still apply. Run trusted code only: execution happens inside that player's independent client process, not in the C++ engine. An external `--module` file remains responsible for its own logic.
+
+## Match rules
+
+**Match rules** below the strategy panel configures the live engine without resetting scores:
+
+- `Bullets per tank`: 0–999 rounds; firing is rejected at zero;
+- `Unlimited ammo`: never decrement ammo and display `∞`;
+- `Wall damage / second`: continuous time-based HP loss while touching a wall or map boundary.
+
+The current values persist in `config/match.json`. Ammo is included in snapshots and replays. Wall contact is also highlighted in the Canvas renderer.
+
+## Spectator entry
+
+Use **Spectator view** in the top bar or open `/spectator`. This page contains only the match, standings, and status. It never displays match or strategy controls. Its `/ws/spectator` channel is read-only on the server, so forged `CONTROL` messages are ignored.
 
 ## Custom AI code
 
@@ -115,7 +134,7 @@ arena/server.cpp / server.hpp Asio timer, WebSocket transport, controls, and str
 arena/main.cpp                C++ server CLI
 clients/mock.py               Reconnecting client and behavior-tree interpreter
 clients/launch.py             Independent process launcher
-public/                       Static Canvas viewer and strategy panel
+public/                       Static Canvas viewer, strategy panel, and read-only spectator page
 third_party/                  Vendored WebSocket++, Asio, and nlohmann/json
 tests/                        C++, integration, and browser tests
 docs/PROTOCOL.md              Message-by-message protocol

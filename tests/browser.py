@@ -47,11 +47,32 @@ with sync_playwright() as p:
     page.wait_for_function("window.__arenaProbe().strategy.nodes.join(',')==='random,dodge,chase'")
     page.locator('#resetStrategyBtn').click()
     page.wait_for_function("window.__arenaProbe().strategy.nodes.join(',')==='dodge,random,chase'")
+    # Code mode becomes the client's main strategy and keeps GPT stationary.
+    page.select_option('#strategyMode', 'code')
+    page.locator('#strategyCode').fill('def decide(state):\n    return {"move":"STAY","fire":False,"target_id":None}\n')
+    page.locator('#saveStrategyBtn').click()
+    page.wait_for_function("window.__arenaProbe().strategy.mode==='code'")
+    page.wait_for_timeout(250)  # Allow the client's STRATEGY_CONFIG message to arrive.
+    # Finite, unlimited, and restored ammo settings all apply through the API.
+    page.locator('#ammoLimit').fill('2')
+    page.locator('#saveSettingsBtn').click()
+    page.wait_for_function("window.__arenaProbe().settings.ammo_limit===2")
+    page.locator('#ammoInfinite').check()
+    page.locator('#saveSettingsBtn').click()
+    page.wait_for_function("window.__arenaProbe().settings.ammo_infinite===true")
+    page.locator('#ammoInfinite').uncheck()
+    page.locator('#ammoLimit').fill('30')
+    page.locator('#saveSettingsBtn').click()
+    page.wait_for_function("window.__arenaProbe().settings.ammo_limit===30")
     page.screenshot(path=str(out / 'waiting.png'), full_page=True)
 
+    before_start = probe()['positions']
     page.locator('#overlayStartBtn').click()
     page.wait_for_function("window.__arenaProbe().status==='running'")
     page.wait_for_function('window.__arenaProbe().frame>12')
+    assert probe()['positions']['GPT'] == before_start['GPT']
+    page.locator('#resetStrategyBtn').click()
+    page.wait_for_function("window.__arenaProbe().strategy.mode==='tree'")
     page.screenshot(path=str(out / 'gameplay.png'), full_page=True)
     page.locator('#pauseBtn').click()
     page.wait_for_function("window.__arenaProbe().status==='paused'")
@@ -95,6 +116,18 @@ with sync_playwright() as p:
     box = mobile.locator('#overlayStartBtn').bounding_box()
     assert box['height'] < 70 and box['width'] < 260
     mobile.screenshot(path=str(out / 'mobile.png'), full_page=True)
+    spectator = browser.new_page(viewport={'width': 1200, 'height': 850})
+    spectator.on('console', lambda m: errors.append('spectator: ' + m.text) if m.type == 'error' else None)
+    spectator.on('pageerror', lambda e: errors.append('spectator: ' + str(e)))
+    spectator.on('requestfailed', lambda r: failed.append('spectator: ' + r.url))
+    spectator.on('response', lambda r: bad.append(f'spectator: {r.status} {r.url}') if r.status >= 400 else None)
+    spectator.goto(BASE + '/spectator', wait_until='networkidle')
+    spectator.wait_for_function('window.__ARENA_READY__===true')
+    assert spectator.locator('.strategy-panel').count() == 0
+    assert spectator.locator('.control-deck').count() == 0
+    assert spectator.locator('button').count() == 0
+    assert spectator.locator('.standing').count() == 4
+    spectator.screenshot(path=str(out / 'spectator.png'), full_page=True)
     print('final probe:', probe())
     print('mobile widths:', widths)
     print('console errors:', errors)

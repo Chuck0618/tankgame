@@ -5,6 +5,7 @@ import argparse
 import asyncio
 import copy
 import importlib.util
+import hashlib
 import math
 import random
 from pathlib import Path
@@ -51,6 +52,15 @@ def threat_move(state: dict) -> str | None:
 
 
 def decide(state: dict, rng: random.Random | None = None, strategy: dict | None = None) -> Action:
+    if strategy is not None and strategy.get("mode") == "code":
+        if not strategy.get("enabled", True):
+            return fallback()
+        result = compile_strategy_code(strategy.get("code", ""))(copy.deepcopy(state))
+        if not isinstance(result, dict):
+            return fallback()
+        if not strategy.get("fire", True):
+            result = dict(result); result["fire"] = False
+        return result
     me = state.get("me", {})
     enemies = [e for e in state.get("enemies", []) if e.get("alive")]
     if not me.get("alive") or not enemies:
@@ -95,6 +105,23 @@ def decide(state: dict, rng: random.Random | None = None, strategy: dict | None 
                 break
     can_fire = bool(me.get("cooldown_ready")) and (strategy is None or strategy.get("fire", True))
     return {"move": move, "fire": can_fire, "target_id": target["id"]}
+
+
+_code_cache = {"digest": "", "function": None}
+
+
+def compile_strategy_code(code: str) -> Callable[[dict], Action]:
+    """Compile trusted player code once per source revision in this client process."""
+    digest = hashlib.sha256(code.encode("utf-8")).hexdigest()
+    if _code_cache["digest"] == digest and callable(_code_cache["function"]):
+        return _code_cache["function"]
+    namespace = {"math": math, "random": random}
+    exec(code, namespace)
+    function = namespace.get("decide")
+    if not callable(function):
+        raise TypeError("Code mode requires a callable decide(state)")
+    _code_cache.update(digest=digest, function=function)
+    return function
 
 
 def load_decide(path: str | None) -> Callable[[dict], Action]:

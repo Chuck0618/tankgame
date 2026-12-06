@@ -17,7 +17,7 @@ private:
     using handle = websocketpp::connection_hdl;
     using handle_less = std::owner_less<handle>;
     enum class Role { AI, VIEWER };
-    struct Peer { Role role; std::string name; std::string tank_id; };
+    struct Peer { Role role; std::string name; std::string tank_id; bool read_only = false; };
 
     Engine engine;
     server_t server;
@@ -48,5 +48,8 @@ private:
     void send_strategy(const std::string &name);
     void save_replay();
     bool update_strategy(const json &body, std::string &error);
+    json match_settings() const;
+    void load_match_settings();
+    bool update_match_settings(const json &body, std::string &error);
 };
 }

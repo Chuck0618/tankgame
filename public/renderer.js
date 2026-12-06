@@ -140,6 +140,10 @@ export class ArenaRenderer {
     ctx.textAlign = 'center'; ctx.font = '600 11px "Open Sans", sans-serif';
     ctx.fillStyle = '#071217'; ctx.fillRect(point.x - 39, point.y - 34, 78, 17);
     ctx.fillStyle = color; ctx.fillText(tank.name, point.x, point.y - 22);
+    if (tank.wall_touching) {
+      ctx.strokeStyle = '#ff6e5f'; ctx.lineWidth = 2;
+      ctx.strokeRect(point.x - 23, point.y - 20, 46, 42);
+    }
     ctx.fillStyle = '#14262d'; ctx.fillRect(point.x - 22, point.y + 24, 44, 5);
     ctx.fillStyle = tank.hp > 30 ? color : '#ff5f56'; ctx.fillRect(point.x - 22, point.y + 24, 44 * tank.hp / tank.max_hp, 5);
   }

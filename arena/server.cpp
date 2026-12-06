@@ -8,6 +8,15 @@
 namespace fs = std::filesystem;
 namespace arena {
 
+static const char *DEFAULT_STRATEGY_CODE = R"PY(def decide(state):
+    me = state.get("me", {})
+    enemies = [e for e in state.get("enemies", []) if e.get("alive")]
+    if not me.get("alive") or not enemies:
+        return {"move": "STAY", "fire": False, "target_id": None}
+    target = min(enemies, key=lambda e: e.get("distance", float("inf")))
+    return {"move": "STAY", "fire": bool(me.get("cooldown_ready")), "target_id": target["id"]}
+)PY";
+
 static json read_json_file(const fs::path &path) {
     std::ifstream input(path);
     if (!input) return nullptr;
@@ -37,6 +46,18 @@ static std::string content_type(const std::string &path) {
 static json normalize_strategy(const json &input, const json &base, std::string &error) {
     json result = base;
     if (!input.is_object()) { error = "Strategy config must be an object"; return nullptr; }
+    if (input.contains("mode")) {
+        if (!input["mode"].is_string()) { error = "mode must be tree or code"; return nullptr; }
+        const auto mode = input["mode"].get<std::string>();
+        if (mode != "tree" && mode != "code") { error = "mode must be tree or code"; return nullptr; }
+        result["mode"] = mode;
+    }
+    if (input.contains("code")) {
+        if (!input["code"].is_string() || input["code"].get<std::string>().size() > 20000) {
+            error = "code must be a string of at most 20000 bytes"; return nullptr;
+        }
+        result["code"] = input["code"];
+    }
     if (input.contains("enabled")) {
         if (!input["enabled"].is_boolean()) { error = "enabled must be boolean"; return nullptr; }
         result["enabled"] = input["enabled"];
@@ -68,15 +89,18 @@ ArenaServer::ArenaServer(Engine engine_, std::string public_root_, bool auto_sta
     : engine(std::move(engine_)), timer(io), public_root(std::move(public_root_)),
       auto_start(auto_start_) {
     load_strategies();
+    load_match_settings();
 }
 
 json ArenaServer::default_strategy(const std::string &) const {
-    return {{"enabled", true}, {"fire", true}, {"nodes", {"dodge", "random", "chase"}}};
+    return {{"mode", "tree"}, {"enabled", true}, {"fire", true},
+                {"nodes", {"dodge", "random", "chase"}}, {"code", DEFAULT_STRATEGY_CODE}};
 }
 
 json ArenaServer::strategy_payload() const {
     return {
         {"players", strategies},
+        {"default_code", DEFAULT_STRATEGY_CODE},
         {"definitions", {
             {{"id", "dodge"}, {"label", "Dodge incoming bullets"}, {"description", "Move perpendicular when a bullet is approaching."}},
             {{"id", "keep_distance"}, {"label", "Keep a safe distance"}, {"description", "Retreat when the nearest enemy is too close."}},
@@ -130,6 +154,55 @@ bool ArenaServer::update_strategy(const json &body, std::string &error) {
         strategies[name] = std::move(normalized);
     }
     save_strategies(); send_strategy(name); return true;
+}
+
+json ArenaServer::match_settings() const {
+    return {{"ammo_limit", engine.config.ammo_limit},
+            {"ammo_infinite", engine.config.ammo_infinite},
+            {"wall_damage_rate", engine.config.wall_damage_rate}};
+}
+
+void ArenaServer::load_match_settings() {
+    auto stored = read_json_file("config/match.json");
+    if (!stored.is_object()) return;
+    if (stored.contains("ammo_limit") && stored["ammo_limit"].is_number_integer()) {
+        int value = stored["ammo_limit"].get<int>();
+        if (value >= 0 && value <= 999) engine.config.ammo_limit = value;
+    }
+    if (stored.contains("ammo_infinite") && stored["ammo_infinite"].is_boolean()) {
+        engine.config.ammo_infinite = stored["ammo_infinite"];
+    }
+    if (stored.contains("wall_damage_rate") && stored["wall_damage_rate"].is_number()) {
+        double value = stored["wall_damage_rate"].get<double>();
+        if (value >= 0 && value <= 100) engine.config.wall_damage_rate = value;
+    }
+    for (auto &tank : engine.tanks) tank.ammo = engine.config.ammo_infinite ? -1 : engine.config.ammo_limit;
+}
+
+bool ArenaServer::update_match_settings(const json &body, std::string &error) {
+    if (!body.is_object()) { error = "Settings must be an object"; return false; }
+    int limit = engine.config.ammo_limit;
+    bool infinite = engine.config.ammo_infinite;
+    double wall_rate = engine.config.wall_damage_rate;
+    if (body.contains("ammo_limit")) {
+        if (!body["ammo_limit"].is_number_integer()) { error = "ammo_limit must be an integer"; return false; }
+        limit = body["ammo_limit"].get<int>();
+        if (limit < 0 || limit > 999) { error = "ammo_limit must be between 0 and 999"; return false; }
+    }
+    if (body.contains("ammo_infinite")) {
+        if (!body["ammo_infinite"].is_boolean()) { error = "ammo_infinite must be boolean"; return false; }
+        infinite = body["ammo_infinite"];
+    }
+    if (body.contains("wall_damage_rate")) {
+        if (!body["wall_damage_rate"].is_number()) { error = "wall_damage_rate must be numeric"; return false; }
+        wall_rate = body["wall_damage_rate"].get<double>();
+        if (wall_rate < 0 || wall_rate > 100) { error = "wall_damage_rate must be between 0 and 100"; return false; }
+    }
+    engine.config.ammo_limit = limit; engine.config.ammo_infinite = infinite;
+    engine.config.wall_damage_rate = wall_rate;
+    for (auto &tank : engine.tanks) tank.ammo = infinite ? -1 : limit;
+    write_atomic("config/match.json", match_settings().dump(2) + "\n");
+    return true;
 }
 
 void ArenaServer::send_json(handle handle, const json &message, bool state) {
@@ -198,8 +271,8 @@ void ArenaServer::on_open(handle handle) {
     const auto path = resource.substr(0, resource.find('?'));
     if (path == "/ws/ai") {
         peers[handle] = Peer{Role::AI, "", ""};
-    } else if (path == "/ws/viewer") {
-        peers[handle] = Peer{Role::VIEWER, "", ""};
+    } else if (path == "/ws/viewer" || path == "/ws/spectator") {
+        peers[handle] = Peer{Role::VIEWER, "", "", path == "/ws/spectator"};
         send_json(handle, engine.snapshot());
     }
 }
@@ -225,6 +298,7 @@ void ArenaServer::on_message(handle handle, server_t::message_ptr message) {
         auto data = json::parse(message->get_payload(), nullptr, false);
         if (data.is_discarded()) return;
         if (found->second.role == Role::VIEWER) {
+        if (found->second.read_only) return;
         if (data.value("type", "") == "CONTROL") control(data);
         return;
     }
@@ -275,6 +349,21 @@ void ArenaServer::on_http(handle handle) {
         connection->append_header("Content-Type", "application/json; charset=utf-8");
         connection->set_body(read_text("replays/latest.json")); return;
     }
+    if (path == "/api/settings") {
+        if (method == "POST") {
+            std::string error;
+            auto body = json::parse(connection->get_request_body(), nullptr, false);
+            bool ok = update_match_settings(body, error);
+            connection->set_status(ok ? websocketpp::http::status_code::ok : websocketpp::http::status_code::bad_request);
+            json response = match_settings(); response["ok"] = ok;
+            if (!ok) response["error"] = error;
+            connection->set_body(response.dump());
+        } else {
+            connection->set_body(match_settings().dump());
+        }
+        connection->append_header("Content-Type", "application/json; charset=utf-8");
+        return;
+    }
     if (path == "/api/strategies") {
         if (method == "POST") {
             std::string error;
@@ -294,7 +383,8 @@ void ArenaServer::on_http(handle handle) {
         connection->set_status(websocketpp::http::status_code::method_not_allowed);
         connection->set_body("method not allowed\n"); return;
     }
-    std::string relative = path == "/" || path.empty() ? "index.html" : path.substr(1);
+    std::string relative = (path == "/" || path.empty()) ? "index.html" :
+                           (path == "/spectator" || path == "/spectator/") ? "spectator.html" : path.substr(1);
     if (relative.find("..") != std::string::npos || relative.find('\\') != std::string::npos) {
         connection->set_status(websocketpp::http::status_code::bad_request); return;
     }

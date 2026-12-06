@@ -12,7 +12,9 @@ struct GameConfig {
     int width = 960, height = 600, tick_ms = 50;
     double match_seconds = 90.0, tank_speed = 125.0, bullet_speed = 340.0;
     double bullet_cooldown = 0.55;
-    int bullet_damage = 25, max_hp = 100;
+    int bullet_damage = 25, max_hp = 100, ammo_limit = 30;
+    bool ammo_infinite = false;
+    double wall_damage_rate = 5.0;
 };
 
 struct Wall { double x, y, w, h; };
@@ -26,6 +28,9 @@ struct Tank {
     int kills = 0, deaths = 0;
     std::string last_action = "STAY";
     bool last_fire = false;
+    int ammo = 30;
+    double wall_damage_carry = 0.0;
+    bool wall_touching = false;
 };
 struct Bullet { int id; double x, y, vx, vy; std::string owner_id; };
 struct ValidatedAction { std::string move = "STAY"; bool fire = false; Tank *target = nullptr; };
@@ -66,6 +71,8 @@ private:
     bool bullet_hit(Bullet &bullet);
     void move_bullets();
     void collide_tanks();
+    bool touching_wall(const Tank &tank) const;
+    void apply_wall_damage(double dt);
     ValidatedAction validate_action(Tank &tank, const json *action);
     void finish(const std::string &reason);
 };

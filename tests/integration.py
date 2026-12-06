@@ -31,6 +31,17 @@ async def watch_match() -> None:
                         return
 
 
+async def spectator_is_read_only() -> None:
+    async with aiohttp.ClientSession() as session:
+        async with session.ws_connect(f"ws://127.0.0.1:{PORT}/ws/spectator") as ws:
+            first = (await asyncio.wait_for(ws.receive(), timeout=3)).json()
+            await ws.send_json({"type": "CONTROL", "command": "restart"})
+            second = (await asyncio.wait_for(ws.receive(), timeout=3)).json()
+            assert first["status"] == "ended" and second["status"] == "ended"
+            assert first["frame_id"] == second["frame_id"]
+            print("Spectator control rejection verified")
+
+
 def main() -> None:
     server = None
     clients = None
@@ -76,6 +87,21 @@ def main() -> None:
         client_log = client_output.read().decode()
         assert "GPT strategy updated" in client_log
         print("Strategy API and live WebSocket update verified")
+        settings_request = urllib.request.Request(
+            f"http://127.0.0.1:{PORT}/api/settings",
+            data=json.dumps({"ammo_limit": 2, "ammo_infinite": False, "wall_damage_rate": 7.5}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(settings_request, timeout=3) as response:
+            settings = json.load(response)
+        assert settings["ok"] and settings["ammo_limit"] == 2 and settings["wall_damage_rate"] == 7.5
+        asyncio.run(spectator_is_read_only())
+        reset = urllib.request.Request(
+            f"http://127.0.0.1:{PORT}/api/settings",
+            data=json.dumps({"ammo_limit": 30, "ammo_infinite": False, "wall_damage_rate": 5}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(reset, timeout=3) as response:
+            assert json.load(response)["ok"]
+        print("Match settings persistence and read-only spectator verified")
     finally:
         client_output.close()
         for process in (clients, server):

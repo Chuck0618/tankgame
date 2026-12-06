@@ -27,6 +27,7 @@ void Engine::reset() {
         auto [x, y] = spawns[i];
         Tank tank; tank.id = "T" + std::to_string(i + 1); tank.name = names[i];
         tank.x = x; tank.y = y; tank.hp = config.max_hp;
+        tank.ammo = config.ammo_infinite ? -1 : config.ammo_limit;
         tank.angle = angles[rng() % angles.size()];
         tanks.push_back(std::move(tank));
     }
@@ -101,6 +102,8 @@ json Engine::tank_dict(const Tank &tank) const {
         {"alive", tank.alive}, {"cooldown_ready", tank.cooldown <= 0},
         {"kills", tank.kills}, {"deaths", tank.deaths}, {"connected", tank.connected},
         {"last_action", tank.last_action}, {"last_fire", tank.last_fire},
+        {"ammo", config.ammo_infinite ? json(nullptr) : json(tank.ammo)},
+        {"ammo_infinite", config.ammo_infinite}, {"wall_touching", tank.wall_touching},
     };
 }
 json Engine::bullet_dict(const Bullet &bullet) const {
@@ -171,6 +174,7 @@ void Engine::fire(Tank &tank, Tank &target) {
     const double vx = dx / length * config.bullet_speed, vy = dy / length * config.bullet_speed;
     bullets.push_back({++bullet_sequence, tank.x + dx / length * 22, tank.y + dy / length * 22, vx, vy, tank.id});
     tank.cooldown = config.bullet_cooldown;
+    if (!config.ammo_infinite) tank.ammo = std::max(0, tank.ammo - 1);
     events.push_back({{"type", "SHOT"}, {"source", tank.id}, {"target", target.id}});
 }
 
@@ -233,6 +237,34 @@ void Engine::collide_tanks() {
     }
 }
 
+bool Engine::touching_wall(const Tank &tank) const {
+    const double half = 15, margin = 0.65;
+    if (tank.x - half <= margin || tank.y - half <= margin ||
+        tank.x + half >= config.width - margin || tank.y + half >= config.height - margin) return true;
+    for (const auto &wall : walls) {
+        if (tank.x + half > wall.x - margin && tank.x - half < wall.x + wall.w + margin &&
+            tank.y + half > wall.y - margin && tank.y - half < wall.y + wall.h + margin) return true;
+    }
+    return false;
+}
+
+void Engine::apply_wall_damage(double dt) {
+    for (auto &tank : tanks) {
+        tank.wall_touching = tank.alive && touching_wall(tank);
+        if (!tank.alive || !tank.wall_touching) { tank.wall_damage_carry = 0; continue; }
+        tank.wall_damage_carry += config.wall_damage_rate * dt;
+        const int damage = static_cast<int>(std::floor(tank.wall_damage_carry));
+        if (damage <= 0) continue;
+        tank.wall_damage_carry -= damage;
+        tank.hp = std::max(0, tank.hp - damage);
+        events.push_back({{"type", "WALL_DAMAGE"}, {"target", tank.id}, {"hp", tank.hp}});
+        if (tank.hp == 0) {
+            tank.alive = false; ++tank.deaths;
+            events.push_back({{"type", "DESTROY"}, {"source", nullptr}, {"target", tank.id}});
+        }
+    }
+}
+
 ValidatedAction Engine::validate_action(Tank &tank, const json *action) {
     ValidatedAction result;
     if (!tank.alive || !action || !action->is_object()) return result;
@@ -250,7 +282,8 @@ ValidatedAction Engine::validate_action(Tank &tank, const json *action) {
     auto target_field = found->find("target_id");
     if (target_field != found->end() && target_field->is_string()) target = target_field->get<std::string>();
     result.target = by_id(target);
-    if (tank.cooldown > 0 || !result.target || !result.target->alive) result.fire = false;
+    if (tank.cooldown > 0 || !result.target || !result.target->alive ||
+        (!config.ammo_infinite && tank.ammo <= 0)) result.fire = false;
     return result;
 }
 
@@ -268,6 +301,7 @@ json Engine::step(const std::unordered_map<std::string, json> &actions) {
         if (action.fire) fire(tank, *action.target);
         tank.last_action = action.move; tank.last_fire = action.fire;
     }
+    apply_wall_damage(dt);
     move_bullets(); collide_tanks();
     time_left = std::max(0.0, time_left - dt); ++frame_id;
     if (time_left <= 0 || (tanks.size() > 1 && alive_tanks().size() <= 1)) finish(time_left <= 0 ? "time" : "elimination");
@@ -297,7 +331,9 @@ json Engine::replay() const {
     json cfg = {{"width", config.width}, {"height", config.height}, {"tick_ms", config.tick_ms},
                 {"match_seconds", config.match_seconds}, {"tank_speed", config.tank_speed},
                 {"bullet_speed", config.bullet_speed}, {"bullet_cooldown", config.bullet_cooldown},
-                {"bullet_damage", config.bullet_damage}, {"max_hp", config.max_hp}};
+                {"bullet_damage", config.bullet_damage}, {"max_hp", config.max_hp},
+                {"ammo_limit", config.ammo_limit}, {"ammo_infinite", config.ammo_infinite},
+                {"wall_damage_rate", config.wall_damage_rate}};
     return {{"format", "tank-arena-replay-v1"}, {"config", std::move(cfg)},
             {"names", names}, {"result", match_result}, {"snapshots", snapshots}};
 }

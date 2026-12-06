@@ -1,0 +1,5 @@
+{
+  "ammo_infinite": false,
+  "ammo_limit": 30,
+  "wall_damage_rate": 5.0
+}

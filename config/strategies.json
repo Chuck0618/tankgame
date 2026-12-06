@@ -1,8 +1,10 @@
 {
   "players": {
     "Claude": {
+      "code": "def decide(state):\n    me = state.get(\"me\", {})\n    enemies = [e for e in state.get(\"enemies\", []) if e.get(\"alive\")]\n    if not me.get(\"alive\") or not enemies:\n        return {\"move\": \"STAY\", \"fire\": False, \"target_id\": None}\n    target = min(enemies, key=lambda e: e.get(\"distance\", float(\"inf\")))\n    return {\"move\": \"STAY\", \"fire\": bool(me.get(\"cooldown_ready\")), \"target_id\": target[\"id\"]}\n",
       "enabled": true,
       "fire": true,
+      "mode": "tree",
       "nodes": [
         "dodge",
         "random",
@@ -10,8 +12,10 @@
       ]
     },
     "DeepSeek": {
+      "code": "def decide(state):\n    me = state.get(\"me\", {})\n    enemies = [e for e in state.get(\"enemies\", []) if e.get(\"alive\")]\n    if not me.get(\"alive\") or not enemies:\n        return {\"move\": \"STAY\", \"fire\": False, \"target_id\": None}\n    target = min(enemies, key=lambda e: e.get(\"distance\", float(\"inf\")))\n    return {\"move\": \"STAY\", \"fire\": bool(me.get(\"cooldown_ready\")), \"target_id\": target[\"id\"]}\n",
       "enabled": true,
       "fire": true,
+      "mode": "tree",
       "nodes": [
         "dodge",
         "random",
@@ -19,8 +23,10 @@
       ]
     },
     "GPT": {
+      "code": "def decide(state):\n    me = state.get(\"me\", {})\n    enemies = [e for e in state.get(\"enemies\", []) if e.get(\"alive\")]\n    if not me.get(\"alive\") or not enemies:\n        return {\"move\": \"STAY\", \"fire\": False, \"target_id\": None}\n    target = min(enemies, key=lambda e: e.get(\"distance\", float(\"inf\")))\n    return {\"move\": \"STAY\", \"fire\": bool(me.get(\"cooldown_ready\")), \"target_id\": target[\"id\"]}\n",
       "enabled": true,
       "fire": true,
+      "mode": "tree",
       "nodes": [
         "dodge",
         "random",
@@ -28,8 +34,10 @@
       ]
     },
     "Gemini": {
+      "code": "def decide(state):\n    me = state.get(\"me\", {})\n    enemies = [e for e in state.get(\"enemies\", []) if e.get(\"alive\")]\n    if not me.get(\"alive\") or not enemies:\n        return {\"move\": \"STAY\", \"fire\": False, \"target_id\": None}\n    target = min(enemies, key=lambda e: e.get(\"distance\", float(\"inf\")))\n    return {\"move\": \"STAY\", \"fire\": bool(me.get(\"cooldown_ready\")), \"target_id\": target[\"id\"]}\n",
       "enabled": true,
       "fire": true,
+      "mode": "tree",
       "nodes": [
         "dodge",
         "random",

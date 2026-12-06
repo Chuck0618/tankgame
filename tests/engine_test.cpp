@@ -83,5 +83,30 @@ int main() {
         }
         assert(changed);
     }
+    {
+        GameConfig cfg = test_config(100); cfg.ammo_limit = 1; cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B"}); e.status = "running"; e.walls.clear();
+        auto &a = e.tanks[0]; auto &b = e.tanks[1];
+        e.step(action(e, a, "STAY", true, b.id));
+        assert(a.ammo == 0 && e.bullets.size() == 1);
+        a.cooldown = 0; e.bullets.clear();
+        e.step(action(e, a, "STAY", true, b.id));
+        assert(e.bullets.empty() && a.ammo == 0);
+    }
+    {
+        GameConfig cfg = test_config(100); cfg.ammo_limit = 0; cfg.ammo_infinite = true; cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B"}); e.status = "running"; e.walls.clear();
+        auto &a = e.tanks[0]; auto &b = e.tanks[1];
+        e.step(action(e, a, "STAY", true, b.id));
+        assert(a.ammo == -1 && e.bullets.size() == 1);
+        assert(e.snapshot()["tanks"][0]["ammo"].is_null());
+    }
+    {
+        GameConfig cfg = test_config(100); cfg.wall_damage_rate = 5;
+        Engine e(cfg, {"A", "B"}); e.status = "running";
+        auto &a = e.tanks[0]; a.x = 85; a.y = 100; e.walls = {{100, 0, 20, 600}};
+        for (int i = 0; i < 10; ++i) e.step(action(e, a));
+        assert(a.wall_touching && a.hp == 95);
+    }
     std::cout << "C++ engine tests passed\n";
 }
