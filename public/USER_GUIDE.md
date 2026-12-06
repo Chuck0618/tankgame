@@ -170,6 +170,7 @@ The parameter panel applies changes to the current C++ engine and writes `config
 | Central fortress | `fortress_enabled` | false | boolean | Immediately adds or removes the engine-controlled `FORT` unit |
 | Fortress HP | `fortress_hp` | 10000 | 100–100000 | Independent fortress health; not clamped to ordinary maximum HP |
 | Fortress burst cooldown | `fortress_cooldown` | 0.28 | 0.05–5 | Seconds between three-round fortress spreads |
+| Fortress turret turn rate | `fortress_turn_rate` | 2.4 | 0.2–12 | Maximum turret rotation in radians per second |
 
 The default rule requires near-contact: the tank has a 15px collision half-width and receives damage only when its outer collision edge is within **2px** of a wall or map boundary. Ordinary nearby movement is safe; a stationary tank also loses HP if it remains in that narrow band. Larger custom ranges can be selected deliberately. Twelve tactical/defensive Python presets move normally near walls without an active warning and prioritize escape only when `wall_touching` becomes true. Hunter, Brawler, Berserker, and Avenger intentionally ignore wall damage, but relocate instead of wasting ammunition when a wall blocks the direct shot. Custom strategies should choose and document their damage behavior explicitly, and may use visible wall rectangles for line-of-sight checks.
 
@@ -177,7 +178,7 @@ The default rule requires near-contact: the tank has a 15px collision half-width
 
 Every reset generates a fresh set of non-overlapping rectangular walls and new safe spawn positions. With the fortress enabled, map generation leaves a central safety area. The fortress appears at the map center as tank ID `FORT`, uses its configured high HP, has unlimited ammunition, and is marked `fortress: true`. It is an arena hazard, not a ninth AI client or player, and never appears in the eight-client connection overview.
 
-During play, each ordinary tank accumulates `idle_seconds` whenever its actual displacement in a tick is below 0.5px. The fortress targets the living player with the largest accumulated value, so stationary and very low-movement tanks are preferred. Each burst fires three rounds at `-0.13`, `0`, and `+0.13` radians around the target bearing. Fortress bullets have `ignore_walls: true` and cross interior walls, but are removed when they leave the map. Ordinary player bullets still collide with walls normally.
+During play, each ordinary tank accumulates `idle_seconds` whenever its actual displacement in a tick is below 0.5px. The fortress retains and tracks a living target, preferring the player with the largest accumulated value when a new target is needed. Its turret rotates toward the target bearing by at most `fortress_turn_rate * tick_seconds` per tick, including during cooldown. It fires only after the turret has actually reached that bearing and cooldown is zero; there is no instant aim-and-fire jump. Canvas interpolates the shortest angular arc between snapshots. Each burst fires three rounds at `-0.13`, `0`, and `+0.13` radians around the aligned bearing. Fortress bullets have `ignore_walls: true` and cross interior walls, but are removed when they leave the map. Ordinary player bullets still collide with walls normally.
 
 The fortress does not enter permanent rankings, recent player lists, the living-player count, or the elimination condition. If it destroys every ordinary player, the match is a draw: the fortress cannot win. When an ordinary winner survives, the control page displays a tank model using the authoritative winner's ID, color, and name; this animation does not calculate the result.
 
@@ -314,7 +315,8 @@ Changes one or more parameters. Omitted fields keep their current values.
   "wall_damage_range": 2,
   "fortress_enabled": true,
   "fortress_hp": 10000,
-  "fortress_cooldown": 0.28
+  "fortress_cooldown": 0.28,
+  "fortress_turn_rate": 2.4
 }
 ```
 
@@ -544,7 +546,7 @@ The replay format contains:
 | `result` | Winner and settlement reason |
 | `snapshots` | Authoritative frames after physical settlement |
 
-The viewer's replay button fetches `/api/replays/latest`, then supports play, pause, seeking, and exit. Replay frames include the randomized walls, positions, health, ammunition, wall-contact state, fortress identity, inactivity timers, wall-penetration flags, events, and the result. The replay `config` object includes all three fortress settings.
+The viewer's replay button fetches `/api/replays/latest`, then supports play, pause, seeking, and exit. Replay frames include the randomized walls, positions, health, ammunition, wall-contact state, fortress identity, inactivity timers, wall-penetration flags, events, and the result. The replay `config` object includes fortress enablement, HP, burst cooldown, and turret turn rate.
 
 ## 10. Spectator entry
 

@@ -7,6 +7,7 @@
   "fortress_cooldown": 0.28,
   "fortress_enabled": false,
   "fortress_hp": 10000,
+  "fortress_turn_rate": 2.4,
   "match_seconds": 90.0,
   "max_hp": 100,
   "tank_speed": 125.0,

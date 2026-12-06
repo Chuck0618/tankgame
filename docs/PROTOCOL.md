@@ -181,7 +181,7 @@ Each bullet additionally contains `ignore_walls`. Fortress bullets set it to `tr
 Finite ammunition decrements after each accepted shot. Firing is rejected at zero. `GET /api/settings` reads the live rules, and an HTTP POST updates them without resetting scores:
 
 ```json
-{"ammo_limit":30,"ammo_infinite":false,"wall_damage_rate":5,"wall_damage_range":2,"fortress_enabled":true,"fortress_hp":10000,"fortress_cooldown":0.28}
+{"ammo_limit":30,"ammo_infinite":false,"wall_damage_rate":5,"wall_damage_range":2,"fortress_enabled":true,"fortress_hp":10000,"fortress_cooldown":0.28,"fortress_turn_rate":2.4}
 ```
 
 `ammo_limit` is an integer from 0 to 999. `ammo_infinite` is boolean. `wall_damage_rate` is numeric from 0 to 100 HP per second. Settings are validated and persisted atomically to `config/match.json`. Wall damage accumulates by elapsed time rather than by frame count. A tank destroyed by wall contact emits `DESTROY` with `source: null` and no kill is credited.
@@ -204,9 +204,9 @@ Additional event type:
 
 Every reset attempts 6–10 rectangular walls, rejecting any candidate whose area overlaps or approaches within ten pixels of an accepted rectangle, then chooses safe random spawn positions. When the fortress is enabled, walls and player spawns keep clear of the center. A map reset therefore changes both wall geometry and spawn positions; replays retain the resulting snapshots.
 
-`fortress_enabled` is boolean, `fortress_hp` is an integer from 100 to 100000, and `fortress_cooldown` is numeric from 0.05 to 5 seconds. Enabling the setting adds `FORT` immediately; disabling it removes the fortress immediately. The fortress does not count as a connected AI client or an actual player.
+`fortress_enabled` is boolean, `fortress_hp` is an integer from 100 to 100000, and `fortress_cooldown` is numeric from 0.05 to 5 seconds, and `fortress_turn_rate` is numeric from 0.2 to 12 radians per second. Enabling the setting adds `FORT` immediately; disabling it removes the fortress immediately. The fortress does not count as a connected AI client or an actual player.
 
-While running, the stationary engine-controlled fortress selects the living player with the greatest `idle_seconds`. A tick counts as inactive when the player moved less than 0.5px, so both stationary and very low-movement tanks accumulate time. Each burst contains three bullets at `-0.13`, `0`, and `+0.13` radians around the target bearing. These bullets cross interior walls. The fortress is excluded from permanent rankings and history player lists and does not prevent ordinary player elimination from ending the match. If no ordinary player survives, both winner fields are null and the match is a draw.
+While running, the stationary engine-controlled fortress selects the living player with the greatest `idle_seconds`. A tick counts as inactive when the player moved less than 0.5px, so both stationary and very low-movement tanks accumulate time. The fortress continuously rotates by at most `fortress_turn_rate * tick_seconds` toward its retained target, including during cooldown, and fires only when `turret_aligned` is true after reaching the current `aim_angle` and cooldown has expired. Fortress snapshot fields include `aim_target_id`, `aim_angle`, and `turret_aligned`. Each burst contains three bullets at `-0.13`, `0`, and `+0.13` radians around the aligned target bearing. These bullets cross interior walls. The fortress is excluded from permanent rankings and history player lists and does not prevent ordinary player elimination from ending the match. If no ordinary player survives, both winner fields are null and the match is a draw.
 
 On settlement, the control viewer resolves `result.winner_id` in the final tank list and displays the corresponding winner tank and name. This animation is presentational only; the C++ engine remains the sole winner authority.
 

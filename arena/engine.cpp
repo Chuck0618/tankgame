@@ -122,6 +122,7 @@ void Engine::add_fortress() {
     fort.x = config.width / 2; fort.y = config.height / 2;
     fort.hp = config.fortress_hp; fort.fortress = true; fort.connected = true;
     fort.ammo = -1; fort.angle = "S"; fort.turret_angle = direction_angle("S");
+    fort.aim_angle = fort.turret_angle;
     fort.last_x = fort.x; fort.last_y = fort.y;
     tanks.push_back(std::move(fort));
 }
@@ -159,7 +160,7 @@ std::vector<Tank *> Engine::alive_tanks() {
 }
 
 json Engine::tank_dict(const Tank &tank) const {
-    return {
+    json result = {
         {"id", tank.id}, {"name", tank.name}, {"x", round3(tank.x)}, {"y", round3(tank.y)},
         {"hp", tank.hp}, {"max_hp", tank.fortress ? config.fortress_hp : config.max_hp},
         {"angle", tank.angle}, {"turret_angle", round3(tank.turret_angle)},
@@ -170,6 +171,12 @@ json Engine::tank_dict(const Tank &tank) const {
         {"ammo_infinite", tank.fortress || config.ammo_infinite}, {"wall_touching", tank.wall_touching},
         {"fortress", tank.fortress}, {"idle_seconds", round3(tank.idle_seconds)},
     };
+    if (tank.fortress) {
+        result["aim_target_id"] = tank.aim_target_id;
+        result["aim_angle"] = round3(tank.aim_angle);
+        result["turret_aligned"] = tank.turret_aligned;
+    }
+    return result;
 }
 json Engine::bullet_dict(const Bullet &bullet) const {
     return {{"id", bullet.id}, {"x", round3(bullet.x)}, {"y", round3(bullet.y)},
@@ -266,13 +273,33 @@ void Engine::fire_fortress(Tank &fortress, Tank &target) {
 
 void Engine::update_fortress() {
     auto fort = by_id("FORT");
-    if (!fort || !fort->alive || fort->cooldown > 0) return;
-    Tank *target = nullptr;
-    for (auto &candidate : tanks) {
-        if (candidate.fortress || !candidate.alive) continue;
-        if (!target || candidate.idle_seconds > target->idle_seconds) target = &candidate;
+    if (!fort || !fort->alive) return;
+    Tank *target = by_id(fort->aim_target_id);
+    if (!target || target->fortress || !target->alive) {
+        target = nullptr;
+        fort->aim_target_id.clear();
+        for (auto &candidate : tanks) {
+            if (candidate.fortress || !candidate.alive) continue;
+            if (!target || candidate.idle_seconds > target->idle_seconds) target = &candidate;
+        }
+        if (target) fort->aim_target_id = target->id;
     }
-    if (target) fire_fortress(*fort, *target);
+    if (!target) { fort->turret_aligned = false; return; }
+
+    fort->aim_angle = std::atan2(target->y - fort->y, target->x - fort->x);
+    const double delta = std::remainder(fort->aim_angle - fort->turret_angle,
+                                        2.0 * std::acos(-1.0));
+    const double max_step = config.fortress_turn_rate * config.tick_ms / 1000.0;
+    if (std::abs(delta) <= max_step + 1e-9) {
+        fort->turret_angle = fort->aim_angle;
+        fort->turret_aligned = true;
+    } else {
+        fort->turret_angle += std::copysign(max_step, delta);
+        fort->turret_aligned = false;
+    }
+    fort->angle = nearest_direction(fort->turret_angle);
+    // Rotation continues during cooldown, but alignment alone never fires.
+    if (fort->turret_aligned && fort->cooldown <= 0) fire_fortress(*fort, *target);
 }
 
 bool Engine::point_blocked(double x, double y, double radius) const {
@@ -458,7 +485,8 @@ json Engine::replay() const {
                 {"wall_damage_range", config.wall_damage_range},
                 {"fortress_enabled", config.fortress_enabled},
                 {"fortress_hp", config.fortress_hp},
-                {"fortress_cooldown", config.fortress_cooldown}};
+                {"fortress_cooldown", config.fortress_cooldown},
+                {"fortress_turn_rate", config.fortress_turn_rate}};
     return {{"format", "tank-arena-replay-v1"}, {"config", std::move(cfg)},
             {"names", names}, {"result", match_result}, {"snapshots", snapshots}};
 }

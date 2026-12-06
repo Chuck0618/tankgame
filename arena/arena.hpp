@@ -17,6 +17,7 @@ struct GameConfig {
     double wall_damage_rate = 5.0, wall_damage_range = 2.0;
     bool fortress_enabled = false;
     double fortress_cooldown = 0.28;
+    double fortress_turn_rate = 2.4;
     int fortress_hp = 10000;
 };
 
@@ -36,6 +37,9 @@ struct Tank {
     double wall_damage_carry = 0.0;
     bool wall_touching = false;
     bool fortress = false;
+    double aim_angle = 1.5707963267948966;
+    std::string aim_target_id;
+    bool turret_aligned = false;
     double idle_seconds = 0.0, last_x = 0.0, last_y = 0.0;
 };
 struct Bullet { int id; double x, y, vx, vy; std::string owner_id; bool ignore_walls = false; };

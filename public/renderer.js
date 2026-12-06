@@ -134,6 +134,15 @@ export class ArenaRenderer {
     ctx.globalAlpha = 1;
   }
 
+  aimAngle(tank, alpha) {
+    const current = Number.isFinite(tank.turret_angle) ? tank.turret_angle : (ANGLES[tank.angle] ?? 0);
+    const old = this.entityAt(this.previous?.tanks, tank.id);
+    if (!old) return current;
+    const previous = Number.isFinite(old.turret_angle) ? old.turret_angle : (ANGLES[old.angle] ?? current);
+    const delta = Math.atan2(Math.sin(current - previous), Math.cos(current - previous));
+    return previous + delta * alpha;
+  }
+
   drawTank(tank, index, alpha) {
     const ctx = this.ctx;
     const point = this.position(tank, alpha);
@@ -147,7 +156,7 @@ export class ArenaRenderer {
     }
     // Exact authoritative aim; the legacy eight-way angle remains only a fallback
     // for old replay files recorded before turret_angle was introduced.
-    ctx.rotate(Number.isFinite(tank.turret_angle) ? tank.turret_angle : (ANGLES[tank.angle] ?? 0));
+    ctx.rotate(this.aimAngle(tank, alpha));
     ctx.fillStyle = '#081116'; ctx.fillRect(-18, -15, 36, 8); ctx.fillRect(-18, 7, 36, 8);
     ctx.fillStyle = color; ctx.fillRect(-15, -14, 29, 28);
     ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(-12, -11, 23, 5);

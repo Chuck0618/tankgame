@@ -152,22 +152,40 @@ int main() {
         assert(first != second);  // A reset creates a new map, not only new tank positions.
     }
     {
-        GameConfig cfg = test_config(); cfg.fortress_enabled = true; cfg.wall_damage_rate = 0;
+        GameConfig cfg = test_config(100); cfg.fortress_enabled = true;
+        cfg.wall_damage_rate = 0; cfg.fortress_turn_rate = 1.0;
         Engine e(cfg, {"A", "B", "C", "D"}); e.status = "running";
+        e.tanks[0].x = 800; e.tanks[0].y = 300; e.tanks[0].idle_seconds = 5.0;
+        e.tanks[1].x = 100; e.tanks[1].y = 100;
+        e.tanks[2].x = 100; e.tanks[2].y = 500;
+        e.tanks[3].x = 800; e.tanks[3].y = 500;
         auto *fort = e.by_id("FORT");
-        assert(fort && fort->alive && fort->hp == cfg.fortress_hp && fort->fortress);
-        e.tanks[0].idle_seconds = 5.0;  // Most inactive player is the preferred target.
+        fort->turret_angle = fort->aim_angle = std::acos(-1.0);  // Facing west, target is east.
+        fort->angle = "W";
         e.step({});
-        assert(e.bullets.size() == 3);
+        assert(fort->aim_target_id == "T1");
+        assert(!fort->turret_aligned && e.bullets.empty());
+        assert(fort->turret_angle < std::acos(-1.0));  // Rotated instead of instant aim/fire.
+        bool fired = false;
+        for (int i = 0; i < 60 && !fired; ++i) {
+            e.step({});
+            for (const auto &event : e.events) {
+                if (event["type"] == "SHOT" && event["source"] == "FORT") {
+                    fired = true;
+                    assert(event["target"] == "T1");
+                    assert(fort->turret_aligned);
+                    assert(std::abs(std::remainder(fort->turret_angle, 2 * std::acos(-1.0))) < .001);
+                }
+            }
+        }
+        assert(fired && e.bullets.size() == 3);
         for (const auto &bullet : e.bullets) assert(bullet.ignore_walls && bullet.owner_id == "FORT");
         assert(fort->hp == cfg.fortress_hp);
-        bool targeted = false;
-        for (const auto &event : e.events) if (event["type"] == "SHOT" && event["target"] == e.tanks[0].id) targeted = true;
-        assert(targeted);
         const auto replay = e.replay();
         assert(replay["config"]["fortress_enabled"] == true);
         assert(replay["config"]["fortress_hp"] == cfg.fortress_hp);
         assert(replay["config"]["fortress_cooldown"] == cfg.fortress_cooldown);
+        assert(replay["config"]["fortress_turn_rate"] == cfg.fortress_turn_rate);
     }
     {
         GameConfig cfg = test_config(100, 2000); cfg.fortress_enabled = true; cfg.wall_damage_rate = 0;

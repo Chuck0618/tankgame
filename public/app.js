@@ -616,6 +616,7 @@ const parameterFields = {
   tankSpeed: 'tank_speed', bulletSpeed: 'bullet_speed', bulletCooldown: 'bullet_cooldown',
   bulletDamage: 'bullet_damage', ammoLimit: 'ammo_limit', wallDamageRate: 'wall_damage_rate',
   wallDamageRange: 'wall_damage_range', fortressHp: 'fortress_hp', fortressCooldown: 'fortress_cooldown',
+  fortressTurnRate: 'fortress_turn_rate',
 };
 
 function renderMatchSettings() {
