@@ -17,7 +17,7 @@ The complete manual is **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**. The d
 - Live player-code editor, preset loading, always-on autopilot/firing, slot-specific reset, and renaming
 - Persistent name-keyed rankings, player-colored win-rate row bands, and a newest-first archive of the latest 30 settlements
 - Settlement overlay with winner, current entrants' career records, recent matches, and restart countdown
-- Two continuous synthesized background tracks—original **Pulse** and new **Overdrive**—with instant switching, browser-gesture unlock, persistent track choice, and persistent mute
+- One continuous synthesized **Pulse** background track, separate music/effects volume sliders, browser-gesture unlock, and persistent volume/mute preferences
 - Canvas interpolation, exact turret/bullet bearings, shared control-room/spectator particles, coordinate-positioned wall-impact sparks, replay playback/seeking, and aspect-preserving mobile rendering with centered letterboxing
 - Separate `/spectator` page and server-enforced read-only `/ws/spectator` channel
 - C++ unit, Python preset, eight-process integration, real auto-restart, and real-browser tests
@@ -92,7 +92,7 @@ The parameter panel configures match duration, tick interval, HP, movement, bull
 
 The fortress is excluded from connected-client counts, living-player elimination, winners, permanent rankings, and settlement-history player lists. If no ordinary player survives, the result is a draw. Wall rectangles are generated with clearance so they cannot overlap.
 
-**Audio on/off** controls effects and the continuous synthesized soundtrack. **Music: Pulse / Overdrive** switches between the original 104 BPM loop and the new 126 BPM battle composition with layered bass, melody, and percussion. A browser requires an initial pointer gesture before audio starts; no external audio file or service is needed.
+**Audio on/off** controls effects and the continuous 104 BPM Pulse soundtrack. Separate **Background volume** and **Effects volume** sliders apply immediately through independent audio gain channels and persist locally. A browser requires an initial pointer gesture before audio starts; no external audio file or service is needed.
 
 ## Rankings and settlement history
 
@@ -115,7 +115,7 @@ Both datasets survive server restarts. They are outside the public mount and exc
 
 Completed matches write `replays/replay-TIMESTAMP.json` and `replays/latest.json`. **Watch replay** loads the latest authoritative frames and supports pause, seeking, and exit. Replaying never controls the live engine.
 
-Open `/spectator` for a read-only audience view with independent Audio and Pulse/Overdrive controls, match sound effects, and separate `tankArenaSpectator.*` preferences. It includes win-rate bands, the full **Multi-match rankings** and **Recent match history** tables, and a settlement overlay with the winner or draw, current entrants' career records, and the ten-second restart countdown. The server ignores every control message on `/ws/spectator`; hiding buttons is not the only protection.
+Open `/spectator` for a read-only audience view with independent Audio mute, background/effects volume sliders, match sound effects, and separate `tankArenaSpectator.*` preferences. It includes win-rate bands, the full **Multi-match rankings** and **Recent match history** tables, and a settlement overlay with the winner or draw, current entrants' career records, and the ten-second restart countdown. The server ignores every control message on `/ws/spectator`; hiding buttons is not the only protection.
 
 ## Custom AI code
 

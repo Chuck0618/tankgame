@@ -149,8 +149,11 @@ function updateAudio() {
   $('spectatorMuteBtn').textContent = audio.muted ? 'Audio off' : 'Audio on';
   $('spectatorMuteBtn').setAttribute('aria-pressed', String(audio.muted));
   $('spectatorMuteBtn').setAttribute('aria-label', audio.muted ? 'Enable spectator music and effects' : 'Mute spectator music and effects');
-  $('spectatorMusicTrackBtn').textContent = `Music: ${audio.trackLabel()}`;
-  $('spectatorMusicTrackBtn').setAttribute('aria-label', `Spectator music ${audio.trackLabel()}; switch track independently`);
+  for (const channel of ['music', 'effects']) {
+    const value = Math.round(audio[`${channel}Volume`] * 100);
+    $(`spectator${channel[0].toUpperCase()}${channel.slice(1)}Volume`).value = String(value);
+    $(`spectator${channel[0].toUpperCase()}${channel.slice(1)}VolumeValue`).textContent = `${value}%`;
+  }
 }
 
 $('spectatorMuteBtn').addEventListener('click', async () => {
@@ -159,11 +162,14 @@ $('spectatorMuteBtn').addEventListener('click', async () => {
   updateAudio();
   if (!audio.muted) audio.tone(520, .08, 'triangle', .035, 760);
 });
-$('spectatorMusicTrackBtn').addEventListener('click', async () => {
-  await audio.unlock();
-  audio.cycleTrack();
-  updateAudio();
-});
+for (const channel of ['music', 'effects']) {
+  const suffix = `${channel[0].toUpperCase()}${channel.slice(1)}Volume`;
+  $(`spectator${suffix}`).addEventListener('input', event => {
+    const value = Number(event.target.value);
+    audio.setVolume(channel, value / 100);
+    $(`spectator${suffix}Value`).textContent = `${value}%`;
+  });
+}
 document.addEventListener('pointerdown', () => { audio.unlock(); }, {once: true});
 
 function connect() {
@@ -191,7 +197,7 @@ window.__arenaProbe = () => ({ready: Boolean(window.__ARENA_READY__), status: la
   walls: latest?.walls || [], tanks: latest?.tanks || [], rankings: rankingsData.players,
   history: rankingsData.history || [],
   muted: audio.muted, musicPlaying: audio.isMusicPlaying(), musicStep: audio.step,
-  musicTrack: audio.track,
+  musicVolume: audio.musicVolume, effectsVolume: audio.effectsVolume,
   settlementVisible: Boolean(latest?.status === 'ended' && !$('spectatorSettlement').hidden)});
 function frame(now) { renderer.draw(now); requestAnimationFrame(frame); }
 updateAudio(); loadRankings(); connect(); requestAnimationFrame(frame);

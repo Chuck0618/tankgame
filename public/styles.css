@@ -115,3 +115,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .spectator-audio-controls>span{margin-right:auto;color:var(--muted);font-size:9px;letter-spacing:.1em}
 .spectator-audio-controls .button{min-height:38px;padding:7px 12px;font-size:11px}
 @media(max-width:520px){.spectator-audio-controls>span{flex-basis:100%;margin-right:0}.spectator-audio-controls .button{flex:1;min-width:0}}
+
+.audio-mixer{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:12px 14px;border-top:1px solid var(--line);background:#101c25}
+.audio-mixer label{display:grid;grid-template-columns:auto minmax(80px,1fr) 40px;align-items:center;gap:10px;color:var(--muted);font-size:11px}
+.audio-mixer output,.spectator-audio-controls output{color:var(--lime);font:10px monospace;text-align:right}
+.audio-mixer input[type=range],.spectator-audio-controls input[type=range]{width:100%;min-width:0;accent-color:var(--accent)}
+.spectator-audio-controls label{display:grid;grid-template-columns:auto minmax(80px,130px) 34px;align-items:center;gap:7px;color:var(--muted);font-size:10px}
+@media(max-width:600px){.audio-mixer{grid-template-columns:1fr;gap:8px}.spectator-audio-controls label{grid-template-columns:minmax(0,1fr) 110px 34px;flex-basis:100%}}

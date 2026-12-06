@@ -33,7 +33,8 @@
         <div class="spectator-audio-controls" role="group" aria-label="Independent spectator audio controls">
           <span>VIEWER AUDIO · INDEPENDENT</span>
           <button class="button icon-button" id="spectatorMuteBtn" type="button" aria-pressed="false" aria-label="Mute spectator music and effects">Audio on</button>
-          <button class="button" id="spectatorMusicTrackBtn" type="button" aria-label="Switch spectator background music">Music: Pulse</button>
+          <label for="spectatorMusicVolume">Background <input id="spectatorMusicVolume" type="range" min="0" max="100" step="1" value="70"><output id="spectatorMusicVolumeValue" for="spectatorMusicVolume">70%</output></label>
+          <label for="spectatorEffectsVolume">Effects <input id="spectatorEffectsVolume" type="range" min="0" max="100" step="1" value="100"><output id="spectatorEffectsVolumeValue" for="spectatorEffectsVolume">100%</output></label>
         </div>
       </section>
       <aside class="spectator-side"><div class="section-heading"><h2>Competitors</h2><span id="aliveCount">—</span></div><div class="standings-head"><span>Tank</span><span>K</span><span>HP</span><span>Ammo</span></div><div id="standings" class="standings"></div><p class="spectator-status" id="matchStatus">Waiting for selected clients</p></aside>

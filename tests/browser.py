@@ -26,6 +26,13 @@ def no_overlapping_walls(walls):
     return True
 
 
+def set_volume(page, element_id, value):
+    page.locator('#' + element_id).evaluate("""(el,value)=>{
+      el.value=String(value);
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+    }""", value)
+
+
 def assert_uniform_canvas(page):
     transform = page.evaluate("""()=>{
       const canvas=document.getElementById('arena');
@@ -162,14 +169,13 @@ with sync_playwright() as p:
         page.locator('#muteBtn').click()
         page.wait_for_function('window.__arenaProbe().muted===false && window.__arenaProbe().musicPlaying===true')
         page.wait_for_function('window.__arenaProbe().musicStep>=4')
-        assert probe()['musicTrack'] == 'pulse'
-        page.locator('#musicTrackBtn').click()
-        page.wait_for_function("window.__arenaProbe().musicTrack==='overdrive' && window.__arenaProbe().musicPlaying===true")
-        page.wait_for_function('window.__arenaProbe().musicStep>=2')
-        assert 'Overdrive' in page.locator('#musicTrackBtn').inner_text()
-        page.locator('#musicTrackBtn').click()
-        page.wait_for_function("window.__arenaProbe().musicTrack==='pulse' && window.__arenaProbe().musicPlaying===true")
-        print('Continuous Pulse/Overdrive music starts, advances, switches, and mutes with effects')
+        assert page.locator('#musicTrackBtn').count() == 0
+        set_volume(page, 'musicVolume', 35)
+        set_volume(page, 'effectsVolume', 40)
+        page.wait_for_function('window.__arenaProbe().musicVolume===0.35 && window.__arenaProbe().effectsVolume===0.4')
+        assert page.locator('#musicVolumeValue').inner_text() == '35%'
+        assert page.locator('#effectsVolumeValue').inner_text() == '40%'
+        print('Continuous Pulse music advances; independent music/effects volume and mute verified')
 
         # Exercise finite/unlimited ammo, live parameters, fortress, pause, and random restart.
         page.locator('#ammoLimit').fill('2')
@@ -289,16 +295,20 @@ with sync_playwright() as p:
         assert spectator.locator('.strategy-panel').count() == 0
         assert spectator.locator('.participant-panel').count() == 0
         assert spectator.locator('.control-deck').count() == 0
-        assert spectator.locator('button').count() == 2  # Audio-only controls; no match controls.
+        assert spectator.locator('button').count() == 1  # Audio-only mute; no match controls.
+        assert spectator.locator('#spectatorMusicTrackBtn').count() == 0
         assert spectator.locator('.spectator-audio-controls').is_visible()
-        spectator.locator('#spectatorMusicTrackBtn').click()
-        spectator.wait_for_function("window.__arenaProbe().musicTrack==='overdrive' && window.__arenaProbe().musicPlaying===true")
+        spectator.locator('#arena').click(position={'x': 40, 'y': 40})
+        spectator.wait_for_function('window.__arenaProbe().musicPlaying===true')
+        set_volume(spectator, 'spectatorMusicVolume', 25)
+        set_volume(spectator, 'spectatorEffectsVolume', 65)
+        spectator.wait_for_function('window.__arenaProbe().musicVolume===0.25 && window.__arenaProbe().effectsVolume===0.65')
         spectator.locator('#spectatorMuteBtn').click()
         spectator.wait_for_function('window.__arenaProbe().muted===true')
-        assert probe()['musicTrack'] == 'pulse' and probe()['muted'] is False
+        assert probe()['musicVolume'] == 0.35 and probe()['effectsVolume'] == 0.4 and probe()['muted'] is False
         spectator.locator('#spectatorMuteBtn').click()
         spectator.wait_for_function('window.__arenaProbe().muted===false && window.__arenaProbe().musicPlaying===true')
-        assert probe()['musicTrack'] == 'pulse' and probe()['muted'] is False
+        assert probe()['musicVolume'] == 0.35 and probe()['effectsVolume'] == 0.4 and probe()['muted'] is False
         assert spectator.locator('.standing').count() >= 4
         assert 'Preparation' not in spectator.locator('body').inner_text()
         # The read-only page must run the same visual-event pipeline as the control room.
