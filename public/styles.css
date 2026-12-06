@@ -122,3 +122,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .audio-mixer input[type=range],.spectator-audio-controls input[type=range]{width:100%;min-width:0;accent-color:var(--accent)}
 .spectator-audio-controls label{display:grid;grid-template-columns:auto minmax(80px,130px) 34px;align-items:center;gap:7px;color:var(--muted);font-size:10px}
 @media(max-width:600px){.audio-mixer{grid-template-columns:1fr;gap:8px}.spectator-audio-controls label{grid-template-columns:minmax(0,1fr) 110px 34px;flex-basis:100%}}
+
+.audio-mixer .music-track-choice{grid-column:1/-1;grid-template-columns:auto minmax(180px,1fr);padding-bottom:4px}
+.audio-mixer select,.spectator-audio-controls select{min-height:38px;min-width:0;width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);color:var(--text)}
+.spectator-audio-controls .spectator-track-choice{grid-template-columns:auto minmax(150px,210px)}
+@media(max-width:600px){.spectator-audio-controls .spectator-track-choice{grid-template-columns:auto minmax(0,1fr);flex-basis:100%}}

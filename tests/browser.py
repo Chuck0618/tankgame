@@ -170,12 +170,19 @@ with sync_playwright() as p:
         page.wait_for_function('window.__arenaProbe().muted===false && window.__arenaProbe().musicPlaying===true')
         page.wait_for_function('window.__arenaProbe().musicStep>=4')
         assert page.locator('#musicTrackBtn').count() == 0
+        assert page.locator('#musicTrack option').count() == 10
+        assert probe()['musicTrackCount'] == 10
+        for track in ['glacier', 'neon-circuit', 'vanguard']:
+            page.select_option('#musicTrack', track)
+            page.wait_for_function(f"window.__arenaProbe().musicTrack==='{track}' && window.__arenaProbe().musicPlaying===true")
+        page.select_option('#musicTrack', 'pulse')
+        page.wait_for_function("window.__arenaProbe().musicTrack==='pulse' && window.__arenaProbe().musicPlaying===true")
         set_volume(page, 'musicVolume', 35)
         set_volume(page, 'effectsVolume', 40)
         page.wait_for_function('window.__arenaProbe().musicVolume===0.35 && window.__arenaProbe().effectsVolume===0.4')
         assert page.locator('#musicVolumeValue').inner_text() == '35%'
         assert page.locator('#effectsVolumeValue').inner_text() == '40%'
-        print('Continuous Pulse music advances; independent music/effects volume and mute verified')
+        print('Ten soundtrack choices advance; independent music/effects volume and mute verified')
 
         # Exercise finite/unlimited ammo, live parameters, fortress, pause, and random restart.
         page.locator('#ammoLimit').fill('2')
@@ -300,12 +307,16 @@ with sync_playwright() as p:
         assert spectator.locator('.spectator-audio-controls').is_visible()
         spectator.locator('#arena').click(position={'x': 40, 'y': 40})
         spectator.wait_for_function('window.__arenaProbe().musicPlaying===true')
+        assert spectator.locator('#spectatorMusicTrack option').count() == 10
+        spectator.select_option('#spectatorMusicTrack', 'mirage')
+        spectator.wait_for_function("window.__arenaProbe().musicTrack==='mirage' && window.__arenaProbe().musicPlaying===true")
+        assert probe()['musicTrack'] == 'pulse'
         set_volume(spectator, 'spectatorMusicVolume', 25)
         set_volume(spectator, 'spectatorEffectsVolume', 65)
         spectator.wait_for_function('window.__arenaProbe().musicVolume===0.25 && window.__arenaProbe().effectsVolume===0.65')
         spectator.locator('#spectatorMuteBtn').click()
         spectator.wait_for_function('window.__arenaProbe().muted===true')
-        assert probe()['musicVolume'] == 0.35 and probe()['effectsVolume'] == 0.4 and probe()['muted'] is False
+        assert probe()['musicVolume'] == 0.35 and probe()['effectsVolume'] == 0.4 and probe()['muted'] is False and probe()['musicTrack'] == 'pulse'
         spectator.locator('#spectatorMuteBtn').click()
         spectator.wait_for_function('window.__arenaProbe().muted===false && window.__arenaProbe().musicPlaying===true')
         assert probe()['musicVolume'] == 0.35 and probe()['effectsVolume'] == 0.4 and probe()['muted'] is False

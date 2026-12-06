@@ -1,5 +1,5 @@
 import { ArenaRenderer } from './renderer.js';
-import { ArenaAudio } from './audio.js';
+import { ArenaAudio, MUSIC_TRACKS } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const COLORS = ['#ff8054', '#b7ec74', '#76a9ff', '#d99aff', '#ffd166', '#5bd8cb', '#ff6e7a', '#a7b5c5'];
@@ -145,10 +145,20 @@ function render(snapshot) {
   window.__ARENA_READY__ = true;
 }
 
+function populateMusicOptions() {
+  const select = $('spectatorMusicTrack');
+  for (const track of MUSIC_TRACKS) {
+    const option = document.createElement('option');
+    option.value = track.id; option.textContent = `${track.label} · ${track.bpm} BPM`;
+    select.append(option);
+  }
+}
+
 function updateAudio() {
   $('spectatorMuteBtn').textContent = audio.muted ? 'Audio off' : 'Audio on';
   $('spectatorMuteBtn').setAttribute('aria-pressed', String(audio.muted));
   $('spectatorMuteBtn').setAttribute('aria-label', audio.muted ? 'Enable spectator music and effects' : 'Mute spectator music and effects');
+  $('spectatorMusicTrack').value = audio.track;
   for (const channel of ['music', 'effects']) {
     const value = Math.round(audio[`${channel}Volume`] * 100);
     $(`spectator${channel[0].toUpperCase()}${channel.slice(1)}Volume`).value = String(value);
@@ -161,6 +171,11 @@ $('spectatorMuteBtn').addEventListener('click', async () => {
   audio.toggle();
   updateAudio();
   if (!audio.muted) audio.tone(520, .08, 'triangle', .035, 760);
+});
+$('spectatorMusicTrack').addEventListener('change', async event => {
+  await audio.unlock();
+  audio.setTrack(event.target.value);
+  updateAudio();
 });
 for (const channel of ['music', 'effects']) {
   const suffix = `${channel[0].toUpperCase()}${channel.slice(1)}Volume`;
@@ -198,6 +213,7 @@ window.__arenaProbe = () => ({ready: Boolean(window.__ARENA_READY__), status: la
   history: rankingsData.history || [],
   muted: audio.muted, musicPlaying: audio.isMusicPlaying(), musicStep: audio.step,
   musicVolume: audio.musicVolume, effectsVolume: audio.effectsVolume,
+  musicTrack: audio.track, musicTrackCount: MUSIC_TRACKS.length,
   settlementVisible: Boolean(latest?.status === 'ended' && !$('spectatorSettlement').hidden)});
 function frame(now) { renderer.draw(now); requestAnimationFrame(frame); }
-updateAudio(); loadRankings(); connect(); requestAnimationFrame(frame);
+populateMusicOptions(); updateAudio(); loadRankings(); connect(); requestAnimationFrame(frame);

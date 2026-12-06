@@ -1,5 +1,5 @@
 import { ArenaRenderer } from './renderer.js';
-import { ArenaAudio } from './audio.js';
+import { ArenaAudio, MUSIC_TRACKS } from './audio.js';
 
 const $ = id => document.getElementById(id);
 const COLORS = ['#ff8054', '#b7ec74', '#76a9ff', '#d99aff', '#ffd166', '#5bd8cb', '#ff6e7a', '#a7b5c5'];
@@ -335,10 +335,20 @@ function exitReplay() {
   if (lastLive) { renderer.setSnapshot(lastLive); updateUI(lastLive); }
 }
 
+function populateMusicOptions() {
+  const select = $('musicTrack');
+  for (const track of MUSIC_TRACKS) {
+    const option = document.createElement('option');
+    option.value = track.id; option.textContent = `${track.label} · ${track.bpm} BPM`;
+    select.append(option);
+  }
+}
+
 function updateAudio() {
   $('muteBtn').textContent = audio.muted ? 'Audio off' : 'Audio on';
   $('muteBtn').setAttribute('aria-pressed', String(audio.muted));
   $('muteBtn').setAttribute('aria-label', audio.muted ? 'Enable music and effects' : 'Mute music and effects');
+  $('musicTrack').value = audio.track;
   for (const channel of ['music', 'effects']) {
     const value = Math.round(audio[`${channel}Volume`] * 100);
     $(`${channel}Volume`).value = String(value);
@@ -350,6 +360,11 @@ $('startBtn').addEventListener('click', () => sendControl('start'));
 $('overlayStartBtn').addEventListener('click', () => sendControl(lastLive?.status === 'ended' ? 'restart' : 'start'));
 $('pauseBtn').addEventListener('click', () => sendControl('pause'));
 $('restartBtn').addEventListener('click', () => sendControl('restart'));
+$('musicTrack').addEventListener('change', async event => {
+  await audio.unlock();
+  audio.setTrack(event.target.value);
+  updateAudio();
+});
 for (const channel of ['music', 'effects']) {
   $(`${channel}Volume`).addEventListener('input', event => {
     const value = Number(event.target.value);
@@ -649,6 +664,7 @@ window.__arenaProbe = () => ({
   frame: (replayData ? replayData.snapshots[replayIndex] : lastLive)?.frame_id,
   muted: audio.muted, musicPlaying: audio.isMusicPlaying(), musicStep: audio.step,
   musicVolume: audio.musicVolume, effectsVolume: audio.effectsVolume,
+  musicTrack: audio.track, musicTrackCount: MUSIC_TRACKS.length,
   replayIndex, replayPlaying,
   tankCount: lastLive?.tanks.length || 0,
   effectCount: renderer.effects.length,
@@ -682,6 +698,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+populateMusicOptions();
 updateAudio();
 loadStrategies();
 loadMatchSettings();
