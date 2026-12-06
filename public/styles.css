@@ -90,13 +90,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 
 /* Career wins and win-rate bands share the same permanent ranking records. */
-.standings-head,.standing{grid-template-columns:minmax(0,1fr) 24px 22px 35px 38px 45px;gap:5px}
+.standings-head,.standing{grid-template-columns:minmax(0,1fr) 22px 35px 39px 45px;gap:5px}
 .standing{position:relative;isolation:isolate}
 .standing::before{content:"";position:absolute;inset:0 auto 0 0;z-index:0;width:var(--win-rate,0%);background:linear-gradient(90deg,var(--player-color,#8da2ad),transparent);opacity:.17;pointer-events:none;transition:width 240ms ease}
 .standing.dead::before{opacity:.09}
 .standing>*{position:relative;z-index:1}
-.win-count{color:var(--player-color,var(--text));font-weight:750;font-variant-numeric:tabular-nums}
-.spectator-side .standings-head,.spectator-side .standing{grid-template-columns:minmax(0,1fr) 24px 22px 36px 42px;gap:5px}
+.spectator-side .standings-head,.spectator-side .standing{grid-template-columns:minmax(0,1fr) 22px 36px 42px;gap:5px}
 .spectator-career{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 14px;width:min(500px,100%);padding:9px 12px;border:1px solid var(--line);background:#0c171ee8;text-align:left}
 .spectator-career .settlement-record strong,.spectator-career .settlement-record small{display:block}
 .spectator-career .settlement-record strong{font-size:11px}
@@ -104,3 +103,5 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .spectator-settlement{overflow-y:auto}
 @media(max-width:420px){.spectator-career{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.standing::before{transition:none}}
+
+.strategy-switches .strategy-always-on{display:flex;align-items:center;min-height:44px;color:var(--lime);font-size:11px;letter-spacing:.03em}

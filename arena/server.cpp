@@ -41,11 +41,14 @@ static json normalize_strategy(const json &input, const json &base, std::string 
     json result = base;
     if (!input.is_object()) { error = "Strategy config must be an object"; return nullptr; }
     for (const char *field : {"enabled", "fire"}) {
-        if (input.contains(field)) {
-            if (!input[field].is_boolean()) { error = std::string(field) + " must be boolean"; return nullptr; }
-            result[field] = input[field];
+        if (input.contains(field) && !input[field].is_boolean()) {
+            error = std::string(field) + " must be boolean when supplied"; return nullptr;
         }
     }
+    // Player behavior is always live; legacy false values are intentionally
+    // normalized instead of allowing a client to become a passive obstacle.
+    result["enabled"] = true;
+    result["fire"] = true;
     if (input.contains("code")) {
         if (!input["code"].is_string() || input["code"].get<std::string>().size() > 20000) {
             error = "code must be a string of at most 20000 bytes"; return nullptr;

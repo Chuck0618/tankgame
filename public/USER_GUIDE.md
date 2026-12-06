@@ -16,7 +16,7 @@ clients/mock.py           Independent Python client and code executor
 clients/launch.py         Eight-process launcher with roster loading
 presets/                  Fifteen complete, editable Python strategy files
 public/                   Viewer, spectator page, styles, renderer, and this manual
-config/strategies.json    Current player code, preset IDs, and enabled/fire switches
+config/strategies.json    Current player code, preset IDs, and always-on enabled/fire values
 config/match.json         Persisted simulation parameters
 config/roster.json        Eight hosted names plus the active 2–8 player entry list
 replays/                  Full replay JSON files
@@ -116,9 +116,9 @@ The former marketing headline is replaced by a live **Player server status** are
 
 Standby clients still receive strategy updates and fresh `WELCOME` assignments, but receive no tank state and cannot submit actions. The fortress is not included in any client or player count.
 
-### Competitor wins and win-rate bands
+### Competitor win-rate bands
 
-The Competitors table includes **W**, the player's permanent career-win count loaded from `/api/rankings`. Each ordinary player's row has a color band in that player's tank color; its width is the permanent `win_rate` percentage. The band is presentational and does not affect standings or game rules. The fortress displays `—` and never receives a player record or win-rate band. Both the control room and spectator page refresh these records at settlement.
+Each ordinary player's Competitors row has a color band in that player's tank color; its width is the permanent `win_rate` percentage loaded from `/api/rankings`. The band is presentational and does not affect standings or game rules. There is no separate W column. The fortress never receives a player record or win-rate band. Both the control room and spectator page refresh these records at settlement.
 
 ### Selecting the actual participants
 
@@ -138,9 +138,10 @@ The C++ engine generates a new rectangular-wall map and new spawn positions on e
 2. Choose a preset in the drop-down.
 3. Click **Load preset into editor**.
 4. Edit the complete Python source in the textarea.
-5. Optionally disable **Autopilot enabled** or **Allow firing**.
-6. Click **Save and apply**.
-7. Use **Restore slot preset** to restore that player's distinctive default preset.
+5. Click **Save and apply**.
+6. Use **Restore slot preset** to restore that player's distinctive default preset.
+
+Autopilot and firing are permanently enabled. There are no disable checkboxes, and the server normalizes legacy `enabled: false` or `fire: false` configuration values to `true`.
 
 The selected client receives a `STRATEGY_CONFIG` message immediately after a successful save. Its code is compiled once per source revision and cached. A syntax or runtime error produces a client log message and a safe fallback; it does not stop the C++ engine or other clients.
 
@@ -575,7 +576,7 @@ To test a public deployment:
 ARENA_URL=https://huchq.cn:10004 python3 tests/browser.py
 ```
 
-The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous music advancement and mute, replay export, match controls, spectator read-only behavior, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, career W values and win-rate band widths, read-only spectator settlement and automatic hide, uniform X/Y Canvas scaling with centered letterboxing, 320–430px layouts, high-DPR displays, and mobile overflow.
+The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous music advancement and mute, replay export, match controls, spectator read-only behavior, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, win-rate band widths without a W column, permanently enabled autopilot/firing, read-only spectator settlement and automatic hide, uniform X/Y Canvas scaling with centered letterboxing, 320–430px layouts, high-DPR displays, and mobile overflow.
 
 ## 12. Troubleshooting
 
@@ -597,7 +598,7 @@ The name used by `clients.mock --name` must match the roster. A renamed client r
 
 ### A saved code change does not move a tank
 
-Check `enabled`, `fire`, the Python `decide(state)` function, and the client log. `enabled=false` intentionally produces the fallback. `fire=false` suppresses only firing. Syntax and runtime errors are logged by that client and do not stop the C++ engine.
+Check the Python `decide(state)` function and the client log. Autopilot and firing cannot be disabled through the current interface or stored configuration. Syntax and runtime errors are logged by that client and do not stop the C++ engine.
 
 ### A tank loses HP near a wall without moving
 

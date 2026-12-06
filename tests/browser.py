@@ -47,15 +47,15 @@ def assert_career_rows(page):
         name: row.dataset.player,
         rate: Number(row.dataset.winRate),
         band: row.style.getPropertyValue('--win-rate'),
-        wins: row.querySelector('.win-count')?.textContent
-      }))
+      })),
+      winColumns: document.querySelectorAll('.win-count').length
     })""")
+    assert data['winColumns'] == 0
     for row in data['rows']:
         if row['name'] == 'Central Fortress':
-            assert row['wins'] == '—' and row['rate'] == 0
+            assert row['rate'] == 0
             continue
         record = next(item for item in data['records'] if item['name'] == row['name'])
-        assert row['wins'] == str(record['wins']), (row, record)
         assert abs(row['rate'] - record['win_rate']) < 1e-9, (row, record)
         assert row['band'] == f"{round(record['win_rate'] * 1000) / 10:g}%", (row, record)
 
@@ -135,9 +135,10 @@ with sync_playwright() as p:
         page.select_option('#strategyPreset', 'sentinel')
         page.locator('#loadPresetBtn').click()
         assert 'def decide' in page.locator('#strategyCode').input_value()
-        page.locator('#strategyFire').uncheck()
+        assert page.locator('#strategyEnabled').count() == 0 and page.locator('#strategyFire').count() == 0
+        assert page.locator('.strategy-always-on').is_visible()
         page.locator('#saveStrategyBtn').click()
-        page.wait_for_function("window.__arenaProbe().strategy.preset==='sentinel' && window.__arenaProbe().strategy.fire===false")
+        page.wait_for_function("window.__arenaProbe().strategy.preset==='sentinel' && window.__arenaProbe().strategy.fire===true && window.__arenaProbe().strategy.enabled===true")
         page.locator('#resetStrategyBtn').click()
         page.wait_for_function("window.__arenaProbe().strategy.preset==='dodger' && window.__arenaProbe().strategy.fire===true")
         page.locator('#playerNameInput').fill('ClaudePrime')

@@ -43,11 +43,10 @@ function renderStandings(snapshot) {
     const strong = document.createElement('strong'); strong.textContent = tank.name;
     const small = document.createElement('small'); small.textContent = !tank.alive ? 'DESTROYED' : tank.fortress ? 'ARENA HAZARD · NOT A PLAYER' : `${tank.id} · ${tank.connected ? 'ONLINE' : 'OFFLINE'}`;
     copy.append(strong, small); name.append(swatch, copy);
-    const wins = document.createElement('span'); wins.className = 'win-count'; wins.textContent = tank.fortress ? '—' : String(record?.wins || 0);
     const kills = document.createElement('span'); kills.textContent = tank.fortress ? '—' : tank.kills;
     const hp = document.createElement('span'); hp.textContent = tank.hp;
     const ammo = document.createElement('span'); ammo.textContent = tank.ammo_infinite ? '∞' : tank.ammo;
-    row.append(name, wins, kills, hp, ammo); standings.append(row);
+    row.append(name, kills, hp, ammo); standings.append(row);
   }
   $('aliveCount').textContent = `${players.filter(tank => tank.alive).length} players alive`;
 }

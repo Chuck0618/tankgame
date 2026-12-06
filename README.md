@@ -14,8 +14,8 @@ The complete manual is **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**. The d
 - Optional central fortress with independent HP, inactivity targeting, three-round spreads, and wall-penetrating ammunition; it is terrain, never a player or winner
 - Finite/unlimited ammunition and elapsed-time wall-proximity damage, including stationary tanks
 - Fifteen complete, editable Python presets with distinct targeting, movement, evasion, range, and ammo policies
-- Live player-code editor, preset loading, autopilot/fire switches, slot-specific reset, and renaming
-- Persistent name-keyed rankings, Competitors career-win columns, player-colored win-rate row bands, and a newest-first archive of the latest 30 settlements
+- Live player-code editor, preset loading, always-on autopilot/firing, slot-specific reset, and renaming
+- Persistent name-keyed rankings, player-colored win-rate row bands, and a newest-first archive of the latest 30 settlements
 - Settlement overlay with winner, current entrants' career records, recent matches, and restart countdown
 - Continuous synthesized background music in addition to event effects; browser-gesture unlock and persistent mute
 - Canvas interpolation, exact turret/bullet bearings, shared control-room/spectator particles, coordinate-positioned wall-impact sparks, replay playback/seeking, and aspect-preserving mobile rendering with centered letterboxing

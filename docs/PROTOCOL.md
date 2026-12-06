@@ -149,7 +149,7 @@ Save a player's strategy with:
   "player": "GPT",
   "config": {
     "enabled": true,
-    "fire": false,
+    "fire": true,
     "preset": "sentinel",
     "code": "def decide(state):\n    return {\"move\":\"STAY\",\"fire\":False,\"target_id\":None}\n"
   }
@@ -164,7 +164,7 @@ Restore the slot's own default preset with:
 
 The server validates player names, booleans, known preset IDs, and code size (maximum 20000 bytes). Configuration is persisted atomically to `config/strategies.json` and sent immediately through `STRATEGY_CONFIG`. The same configuration is included in `WELCOME` for reconnecting clients.
 
-`enabled=false` disables the player's autopilot. `fire=false` suppresses firing without disabling movement. Every player uses Python code as its main strategy; there is no behavior-tree interpreter.
+`enabled` and `fire` are always normalized to `true`, including legacy stored configurations and API requests that supply `false`. The browser exposes no disable controls. Every player uses Python code as its main strategy; there is no behavior-tree interpreter.
 
 ## Ammo, wall contact, and match settings
 

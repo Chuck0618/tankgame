@@ -75,7 +75,7 @@
       <aside class="sidebar" aria-label="Competitors and events">
         <section class="side-section standings-section">
           <div class="section-heading"><h2>Competitors</h2><span id="aliveCount">0 alive</span></div>
-          <div class="standings-head"><span>Tank</span><span title="Career wins">W</span><span>K</span><span>HP</span><span>Ammo</span><span>Action</span></div>
+          <div class="standings-head"><span>Tank</span><span>K</span><span>HP</span><span>Ammo</span><span>Action</span></div>
           <div id="standings" class="standings"></div>
         </section>
         <section class="side-section events-section">
@@ -96,8 +96,7 @@
       <div class="player-tabs" id="playerTabs" role="group" aria-label="Select player"></div>
       <div class="strategy-workbench">
         <div class="strategy-switches">
-          <label><input id="strategyEnabled" type="checkbox"> Autopilot enabled</label>
-          <label><input id="strategyFire" type="checkbox"> Allow firing</label>
+          <span class="strategy-always-on">Autopilot and firing always enabled</span>
           <label>Preset <select id="strategyPreset" aria-label="Python strategy preset"></select></label>
           <button class="button" id="loadPresetBtn" type="button">Load preset into editor</button>
           <label>Player name <input id="playerNameInput" type="text" maxlength="40" autocomplete="off" aria-label="New player name"></label>

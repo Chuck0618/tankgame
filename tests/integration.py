@@ -194,6 +194,8 @@ def main():
                 "code": "def decide(state):\n    return {\"move\":\"STAY\",\"fire\":False,\"target_id\":None}\n",
             }})
             assert updated["ok"] and updated["players"]["Qwen"]["preset"] == "sentinel"
+            assert updated["players"]["Qwen"]["enabled"] is True
+            assert updated["players"]["Qwen"]["fire"] is True  # Legacy disable requests are normalized on.
             time.sleep(.3)
             client_output.seek(0)
             assert "Qwen strategy updated" in client_output.read().decode()

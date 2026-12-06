@@ -101,12 +101,11 @@ function renderStandings(snapshot) {
     const small = document.createElement('small');
     small.textContent = !tank.alive ? 'DESTROYED' : tank.fortress ? `${tank.id} · ARENA HAZARD · NOT A PLAYER` : `${tank.id} · ${tank.connected ? 'ONLINE' : 'OFFLINE'}`;
     copy.append(strong, small); name.append(swatch, copy);
-    const wins = document.createElement('span'); wins.className = 'win-count'; wins.textContent = tank.fortress ? '—' : String(record?.wins || 0);
     const kills = document.createElement('span'); kills.className = 'kills'; kills.textContent = tank.fortress ? '—' : tank.kills;
     const hp = document.createElement('span'); hp.className = 'hp'; hp.textContent = `${tank.hp}`;
     const ammo = document.createElement('span'); ammo.className = 'ammo'; ammo.textContent = tank.ammo_infinite ? '∞' : String(tank.ammo);
     const action = document.createElement('span'); action.className = 'action'; action.textContent = tank.fortress ? 'ENGINE' : tank.last_action;
-    row.append(name, wins, kills, hp, ammo, action); standings.append(row);
+    row.append(name, kills, hp, ammo, action); standings.append(row);
   }
   $('aliveCount').textContent = `${players.filter(tank => tank.alive).length} players alive`;
 }
@@ -428,8 +427,6 @@ function renderPlayerTabs() {
 function renderStrategyEditor() {
   const config = strategyPlayers[selectedPlayer];
   if (!config) return;
-  $('strategyEnabled').checked = config.enabled !== false;
-  $('strategyFire').checked = config.fire !== false;
   $('strategyCode').value = config.code || '';
   $('playerNameInput').value = selectedPlayer;
   if (config.preset && [...$('strategyPreset').options].some(option => option.value === config.preset)) {
@@ -469,8 +466,8 @@ $('saveStrategyBtn').addEventListener('click', async () => {
   if (!selectedPlayer) return;
   const button = $('saveStrategyBtn'); button.disabled = true;
   const config = {
-    enabled: $('strategyEnabled').checked,
-    fire: $('strategyFire').checked,
+    enabled: true,
+    fire: true,
     code: $('strategyCode').value,
     preset: $('strategyPreset').value,
   };
