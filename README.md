@@ -65,6 +65,17 @@ curl -X POST http://127.0.0.1:8000/api/roster \
 
 ## Python strategies and sixteen presets
 
+### Where player strategies are stored
+
+| Path | Role |
+| --- | --- |
+| `presets/*.py` | The 16 canonical, complete preset source files; each exports `decide(state)` |
+| `config/strategies.json` | Each hosted player's currently assigned code, preset ID, and always-on flags; loaded at server startup |
+| `arena/presets.cpp` | Preset labels, descriptions, and catalogue order only—not player behavior |
+| `clients/mock.py` | Independent client process that compiles and executes the assigned Python code |
+
+On the Jingdong deployment, the canonical files are under `/home/jingdong/apps/tank/presets/`. The control room's **Player code** editor writes the selected player's current code to `config/strategies.json` and sends it to that client immediately. Editing a file under `presets/` updates the preset catalogue, but an existing player assignment changes only after loading/applying that preset or posting the code through `/api/strategies`. `GET /api/strategies` returns both the preset sources and current player assignments.
+
 Select any of the eight player tabs, choose a preset, press **Load preset into editor**, edit the complete `decide(state)` source, and press **Save and apply**. Execution occurs only in that player's independent OS process. **Restore slot preset** restores that slot's own default rather than forcing every slot to Hunter.
 
 | Preset | Distinct behavior |
