@@ -40,6 +40,26 @@ def assert_uniform_canvas(page):
     assert abs(transform['f'] - (transform['h'] - 600 * expected) / 2) < 1e-6, transform
 
 
+def assert_career_rows(page):
+    data = page.evaluate("""()=>({
+      records: window.__arenaProbe().rankings,
+      rows: [...document.querySelectorAll('.standing[data-player]')].map(row=>({
+        name: row.dataset.player,
+        rate: Number(row.dataset.winRate),
+        band: row.style.getPropertyValue('--win-rate'),
+        wins: row.querySelector('.win-count')?.textContent
+      }))
+    })""")
+    for row in data['rows']:
+        if row['name'] == 'Central Fortress':
+            assert row['wins'] == '—' and row['rate'] == 0
+            continue
+        record = next(item for item in data['records'] if item['name'] == row['name'])
+        assert row['wins'] == str(record['wins']), (row, record)
+        assert abs(row['rate'] - record['win_rate']) < 1e-9, (row, record)
+        assert row['band'] == f"{round(record['win_rate'] * 1000) / 10:g}%", (row, record)
+
+
 def restore_defaults():
     try:
         api('/api/settings', {'reset': True})
@@ -206,6 +226,7 @@ with sync_playwright() as p:
         assert page.locator('#historyBody tr').count() >= 1
         assert all(player['name'] != 'Central Fortress' for player in probe()['rankings'])
         assert all(player['name'] != 'Central Fortress' for player in probe()['history'][0]['players'])
+        assert_career_rows(page)
         if any(not tank['fortress'] and tank['alive'] for tank in ended['tanks']):
             assert page.locator('#winnerShowcase').is_visible()
         page.screenshot(path=str(OUT / 'ended.png'), full_page=True)
@@ -268,6 +289,14 @@ with sync_playwright() as p:
         spectator.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_HIT')", timeout=60000)
         page.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_DAMAGE')", timeout=60000)
         spectator.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_DAMAGE')", timeout=60000)
+        spectator.wait_for_function("window.__arenaProbe().status==='ended' && window.__arenaProbe().settlementVisible", timeout=120000)
+        assert_career_rows(spectator)
+        spectator_tanks = spectator.evaluate('window.__arenaProbe().tanks')
+        entrants = [tank for tank in spectator_tanks if not tank['fortress']]
+        assert spectator.locator('#spectatorCareer .settlement-record').count() == len(entrants)
+        assert spectator.locator('#spectatorSettlement button').count() == 0
+        if any(tank['alive'] for tank in entrants):
+            assert spectator.locator('#spectatorWinnerShowcase').is_visible()
         spectator.screenshot(path=str(OUT / 'spectator.png'), full_page=True)
         assert_uniform_canvas(spectator)
         spectator.set_viewport_size({'width': 390, 'height': 844})

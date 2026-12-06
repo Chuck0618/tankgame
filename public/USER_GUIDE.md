@@ -116,6 +116,10 @@ The former marketing headline is replaced by a live **Player server status** are
 
 Standby clients still receive strategy updates and fresh `WELCOME` assignments, but receive no tank state and cannot submit actions. The fortress is not included in any client or player count.
 
+### Competitor wins and win-rate bands
+
+The Competitors table includes **W**, the player's permanent career-win count loaded from `/api/rankings`. Each ordinary player's row has a color band in that player's tank color; its width is the permanent `win_rate` percentage. The band is presentational and does not affect standings or game rules. The fortress displays `—` and never receives a player record or win-rate band. Both the control room and spectator page refresh these records at settlement.
+
 ### Selecting the actual participants
 
 Under **Match entry**, select any 2–8 of the eight hosted players and click **Apply players & restart**. This immediately creates a fresh map and match with exactly those entrants. All eight Python processes remain connected; unselected players become standby carriers and retain their code, names, and permanent records. **Select first four** edits the local selection only; confirm with the apply button.
@@ -548,7 +552,7 @@ Open `/spectator`, or use the **Spectator view** link in the control-room header
 https://huchq.cn:10004/spectator
 ```
 
-It contains no start, pause, restart, strategy, parameter, or rename controls. Its `/ws/spectator` channel is also marked read-only on the server, so forged `CONTROL` messages are ignored. The spectator page uses the same `ArenaRenderer.addEvents` pipeline as the control room, including muzzle particles, wall-damage particles, destruction effects, and coordinate-positioned wall-impact sparks.
+It contains no start, pause, restart, strategy, parameter, or rename controls. Its `/ws/spectator` channel is also marked read-only on the server, so forged `CONTROL` messages are ignored. The spectator page uses the same `ArenaRenderer.addEvents` pipeline as the control room, including muzzle particles, wall-damage particles, destruction effects, and coordinate-positioned wall-impact sparks. At settlement it displays a read-only overlay with the authoritative winner or draw, settlement reason and frame count, each current entrant's career wins/win rate/matches, and the automatic-restart countdown. The overlay hides when the fresh match starts, and no control button is added.
 
 ## 11. Testing and verification
 
@@ -571,7 +575,7 @@ To test a public deployment:
 ARENA_URL=https://huchq.cn:10004 python3 tests/browser.py
 ```
 
-The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous music advancement and mute, replay export, match controls, spectator read-only behavior, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, uniform X/Y Canvas scaling with centered letterboxing, 320–430px layouts, high-DPR displays, and mobile overflow.
+The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous music advancement and mute, replay export, match controls, spectator read-only behavior, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, career W values and win-rate band widths, read-only spectator settlement and automatic hide, uniform X/Y Canvas scaling with centered letterboxing, 320–430px layouts, high-DPR displays, and mobile overflow.
 
 ## 12. Troubleshooting
 

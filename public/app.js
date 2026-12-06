@@ -81,23 +81,32 @@ function renderStandings(snapshot) {
   for (const tank of sorted) {
     const row = document.createElement('div');
     row.className = 'standing' + (tank.alive ? '' : ' dead') + (tank.fortress ? ' fortress-row' : '');
+    row.dataset.player = tank.name;
+    const record = tank.fortress ? null : rankingsData.players.find(player => player.name === tank.name);
+    const winRate = record ? Number(record.win_rate) : 0;
+    row.dataset.winRate = String(winRate);
+    row.style.setProperty('--win-rate', `${Math.round(winRate * 1000) / 10}%`);
+    row.title = tank.fortress ? 'Arena hazard · no player record' : `${record?.wins || 0} career wins · ${Math.round(winRate * 100)}% win rate`;
     const name = document.createElement('div');
     name.className = 'tank-name';
     const swatch = document.createElement('span');
     swatch.className = 'tank-swatch';
     const index = snapshot.tanks.indexOf(tank);
-    swatch.style.background = tank.fortress ? '#ffd166' : COLORS[index % COLORS.length];
+    const playerColor = tank.fortress ? '#ffd166' : COLORS[index % COLORS.length];
+    swatch.style.background = playerColor;
+    row.style.setProperty('--player-color', playerColor);
     const copy = document.createElement('div');
     const strong = document.createElement('strong');
     strong.textContent = tank.name;
     const small = document.createElement('small');
     small.textContent = !tank.alive ? 'DESTROYED' : tank.fortress ? `${tank.id} · ARENA HAZARD · NOT A PLAYER` : `${tank.id} · ${tank.connected ? 'ONLINE' : 'OFFLINE'}`;
     copy.append(strong, small); name.append(swatch, copy);
+    const wins = document.createElement('span'); wins.className = 'win-count'; wins.textContent = tank.fortress ? '—' : String(record?.wins || 0);
     const kills = document.createElement('span'); kills.className = 'kills'; kills.textContent = tank.fortress ? '—' : tank.kills;
     const hp = document.createElement('span'); hp.className = 'hp'; hp.textContent = `${tank.hp}`;
     const ammo = document.createElement('span'); ammo.className = 'ammo'; ammo.textContent = tank.ammo_infinite ? '∞' : String(tank.ammo);
     const action = document.createElement('span'); action.className = 'action'; action.textContent = tank.fortress ? 'ENGINE' : tank.last_action;
-    row.append(name, kills, hp, ammo, action); standings.append(row);
+    row.append(name, wins, kills, hp, ammo, action); standings.append(row);
   }
   $('aliveCount').textContent = `${players.filter(tank => tank.alive).length} players alive`;
 }

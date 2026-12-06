@@ -11,10 +11,29 @@
   <main class="spectator-shell">
     <section class="spectator-heading"><div><span class="eyebrow">READ-ONLY LIVE FEED</span><h1>Watch the code compete.</h1></div><div class="match-metrics"><div><span>TIME LEFT</span><strong id="timeLeft">—</strong></div><div><span>FRAME</span><strong id="frameId">—</strong></div></div></section>
     <div class="spectator-layout">
-      <section class="arena-panel"><div class="canvas-wrap"><canvas id="arena" aria-label="Read-only tank match"></canvas></div><div class="status-line" id="statusLine">Connecting to the spectator channel…</div></section>
-      <aside class="spectator-side"><div class="section-heading"><h2>Competitors</h2><span id="aliveCount">—</span></div><div class="standings-head"><span>Tank</span><span>K</span><span>HP</span><span>Ammo</span></div><div id="standings" class="standings"></div><p class="spectator-status" id="matchStatus">Waiting for selected clients</p></aside>
+      <section class="arena-panel">
+        <div class="canvas-wrap">
+          <canvas id="arena" aria-label="Read-only tank match"></canvas>
+          <div class="arena-overlay settled spectator-settlement" id="spectatorSettlement" hidden>
+            <span class="overlay-kicker">MATCH COMPLETE · READ-ONLY SETTLEMENT</span>
+            <h2 id="spectatorResultTitle">Match complete</h2>
+            <p id="spectatorResultMeta">Authoritative result and permanent records</p>
+            <div class="winner-showcase" id="spectatorWinnerShowcase" hidden>
+              <svg class="winner-vehicle" id="spectatorWinnerVehicle" viewBox="0 0 180 110" role="img" aria-label="Winning tank">
+                <g class="winner-tank-body"><rect x="24" y="28" width="102" height="55" rx="13"/><rect class="track" x="16" y="20" width="118" height="16" rx="8"/><rect class="track" x="16" y="72" width="118" height="16" rx="8"/><circle cx="70" cy="55" r="22"/><path class="turret" d="M70 55 L151 55"/></g>
+              </svg>
+              <div class="winner-name" id="spectatorWinnerName">Winner</div>
+              <div class="winner-caption">AUTHORITATIVE WINNER</div>
+            </div>
+            <div class="spectator-career" id="spectatorCareer" aria-label="Current entrant career records"></div>
+            <div class="restart-countdown">Next match in <strong id="spectatorRestartSeconds">10.0</strong>s · new random map</div>
+          </div>
+        </div>
+        <div class="status-line" id="statusLine">Connecting to the spectator channel…</div>
+      </section>
+      <aside class="spectator-side"><div class="section-heading"><h2>Competitors</h2><span id="aliveCount">—</span></div><div class="standings-head"><span>Tank</span><span title="Career wins">W</span><span>K</span><span>HP</span><span>Ammo</span></div><div id="standings" class="standings"></div><p class="spectator-status" id="matchStatus">Waiting for selected clients</p></aside>
     </div>
-    <footer class="footer"><span>READ ONLY · NO MATCH OR STRATEGY CONTROLS</span><span>Authoritative C++ simulation</span></footer>
+    <footer class="footer"><span>READ ONLY · NO MATCH OR STRATEGY CONTROLS</span><span>Authoritative C++ simulation · live career records</span></footer>
   </main>
 </body>
 </html>

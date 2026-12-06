@@ -1,10 +1,16 @@
 import { ArenaRenderer } from './renderer.js';
 
 const $ = id => document.getElementById(id);
+const COLORS = ['#ff8054', '#b7ec74', '#76a9ff', '#d99aff', '#ffd166', '#5bd8cb', '#ff6e7a', '#a7b5c5'];
 const renderer = new ArenaRenderer($('arena'));
 let latest = null;
 let delay = 400;
 let lastEventFrame = 0;
+let rankingsData = {players: [], history: []};
+
+function recordFor(name) {
+  return rankingsData.players.find(player => player.name === name) || null;
+}
 
 function processVisualEvents(snapshot) {
   if (snapshot.frame_id < lastEventFrame) lastEventFrame = 0;
@@ -13,30 +19,96 @@ function processVisualEvents(snapshot) {
   renderer.addEvents(snapshot.events);
 }
 
+function renderStandings(snapshot) {
+  const standings = $('standings'); standings.replaceChildren();
+  const players = snapshot.tanks.filter(tank => !tank.fortress);
+  const sorted = [...players].sort((a, b) => Number(b.alive) - Number(a.alive) || b.kills - a.kills || b.hp - a.hp);
+  const fortress = snapshot.tanks.find(tank => tank.fortress);
+  if (fortress) sorted.push(fortress);
+  for (const tank of sorted) {
+    const row = document.createElement('div');
+    row.className = 'standing' + (tank.alive ? '' : ' dead') + (tank.fortress ? ' fortress-row' : '');
+    row.dataset.player = tank.name;
+    const record = recordFor(tank.name);
+    const winRate = record && !tank.fortress ? Number(record.win_rate) : 0;
+    row.dataset.winRate = String(winRate);
+    row.style.setProperty('--win-rate', `${Math.round(winRate * 1000) / 10}%`);
+    const playerColor = tank.fortress ? '#ffd166' : COLORS[snapshot.tanks.indexOf(tank) % COLORS.length];
+    row.style.setProperty('--player-color', playerColor);
+    row.title = tank.fortress ? 'Arena hazard · no player record' : `${record?.wins || 0} career wins · ${Math.round(winRate * 100)}% win rate`;
+
+    const name = document.createElement('div'); name.className = 'tank-name';
+    const swatch = document.createElement('span'); swatch.className = 'tank-swatch'; swatch.style.background = playerColor;
+    const copy = document.createElement('div');
+    const strong = document.createElement('strong'); strong.textContent = tank.name;
+    const small = document.createElement('small'); small.textContent = !tank.alive ? 'DESTROYED' : tank.fortress ? 'ARENA HAZARD · NOT A PLAYER' : `${tank.id} · ${tank.connected ? 'ONLINE' : 'OFFLINE'}`;
+    copy.append(strong, small); name.append(swatch, copy);
+    const wins = document.createElement('span'); wins.className = 'win-count'; wins.textContent = tank.fortress ? '—' : String(record?.wins || 0);
+    const kills = document.createElement('span'); kills.textContent = tank.fortress ? '—' : tank.kills;
+    const hp = document.createElement('span'); hp.textContent = tank.hp;
+    const ammo = document.createElement('span'); ammo.textContent = tank.ammo_infinite ? '∞' : tank.ammo;
+    row.append(name, wins, kills, hp, ammo); standings.append(row);
+  }
+  $('aliveCount').textContent = `${players.filter(tank => tank.alive).length} players alive`;
+}
+
+function renderCareer(snapshot) {
+  const career = $('spectatorCareer'); career.replaceChildren();
+  for (const tank of snapshot.tanks.filter(tank => !tank.fortress)) {
+    const record = recordFor(tank.name);
+    const item = document.createElement('div'); item.className = 'settlement-record';
+    const strong = document.createElement('strong'); strong.textContent = tank.name;
+    const small = document.createElement('small');
+    small.textContent = record
+      ? `${record.wins} wins · ${Math.round(record.win_rate * 100)}% · ${record.matches} matches`
+      : 'No settled matches yet';
+    item.append(strong, small); career.append(item);
+  }
+}
+
+function renderSettlement(snapshot) {
+  const ended = snapshot.status === 'ended';
+  $('spectatorSettlement').hidden = !ended;
+  if (!ended) return;
+  const winnerName = snapshot.result?.winner_name;
+  $('spectatorResultTitle').textContent = winnerName ? `${winnerName} wins` : 'Match drawn';
+  $('spectatorResultMeta').textContent = `${snapshot.result?.reason || 'complete'} · ${snapshot.frame_id} authoritative frames · permanent records`;
+  $('spectatorRestartSeconds').textContent = Number(snapshot.restart_in ?? 10).toFixed(1);
+  $('spectatorWinnerShowcase').hidden = !snapshot.result?.winner_id;
+  if (snapshot.result?.winner_id) {
+    const winner = snapshot.tanks.find(tank => tank.id === snapshot.result.winner_id);
+    const color = COLORS[Math.max(0, snapshot.tanks.indexOf(winner)) % COLORS.length];
+    $('spectatorWinnerShowcase').style.setProperty('--winner-color', color);
+    $('spectatorWinnerName').textContent = winnerName;
+    $('spectatorWinnerVehicle').setAttribute('aria-label', `Winning tank: ${winnerName}`);
+  }
+  renderCareer(snapshot);
+}
+
+async function loadRankings() {
+  try {
+    const response = await fetch('/api/rankings', {cache: 'no-store'});
+    if (!response.ok) return;
+    rankingsData = await response.json();
+    if (!Array.isArray(rankingsData.history)) rankingsData.history = [];
+    if (latest) { renderStandings(latest); renderSettlement(latest); }
+  } catch { /* The live match remains usable if the archive is temporarily unavailable. */ }
+}
+
 function render(snapshot) {
+  const previousStatus = latest?.status;
   latest = snapshot;
   renderer.setSnapshot(snapshot);
   processVisualEvents(snapshot);
   $('timeLeft').textContent = snapshot.time_left.toFixed(1);
   $('frameId').textContent = snapshot.frame_id;
-  $('aliveCount').textContent = `${snapshot.tanks.filter(tank => tank.alive && !tank.fortress).length} players alive`;
   $('matchStatus').textContent = snapshot.status === 'ended'
     ? `Match complete · ${snapshot.result?.winner_name ? snapshot.result.winner_name + ' wins' : 'draw'} · next match in ${Number(snapshot.restart_in ?? 10).toFixed(1)}s`
     : snapshot.status === 'waiting' ? 'Waiting for selected clients · automatic start'
     : snapshot.status === 'paused' ? 'Match paused' : 'Live match';
-  const standings = $('standings'); standings.replaceChildren();
-  for (const tank of [...snapshot.tanks].sort((a, b) => Number(b.alive) - Number(a.alive) || b.kills - a.kills || b.hp - a.hp)) {
-    const row = document.createElement('div'); row.className = 'standing' + (tank.alive ? '' : ' dead');
-    const name = document.createElement('div'); name.className = 'tank-name';
-    const copy = document.createElement('div');
-    const strong = document.createElement('strong'); strong.textContent = tank.name;
-    const small = document.createElement('small'); small.textContent = !tank.alive ? 'DESTROYED' : tank.fortress ? 'ARENA HAZARD · NOT A PLAYER' : `${tank.id} · ${tank.connected ? 'ONLINE' : 'OFFLINE'}`;
-    copy.append(strong, small); name.append(copy);
-    const kills = document.createElement('span'); kills.textContent = tank.kills;
-    const hp = document.createElement('span'); hp.textContent = tank.hp;
-    const ammo = document.createElement('span'); ammo.textContent = tank.ammo_infinite ? '∞' : tank.ammo;
-    row.append(name, kills, hp, ammo); standings.append(row);
-  }
+  renderStandings(snapshot);
+  renderSettlement(snapshot);
+  if (snapshot.status === 'ended' && previousStatus !== 'ended') loadRankings();
   window.__ARENA_READY__ = true;
 }
 
@@ -52,13 +124,17 @@ function connect() {
   };
   ws.onclose = () => {
     $('connection').classList.remove('online'); $('connectionText').textContent = 'Reconnecting';
-    setTimeout(connect, delay); delay = Math.min(4000, delay * 1.7);
+    setTimeout(connect, delay); delay = Math.min(4000, reconnectDelay(delay));
   };
 }
+
+function reconnectDelay(current) { return Math.min(4000, current * 1.7); }
+
 window.__arenaProbe = () => ({ready: Boolean(window.__ARENA_READY__), status: latest?.status,
   tankCount: latest?.tanks.length || 0, frame: latest?.frame_id,
   effectCount: renderer.effects.length, seenEffects: [...renderer.seenEffects],
   activeEffects: [...new Set(renderer.effects.map(effect => effect.kind))],
-  walls: latest?.walls || [], tanks: latest?.tanks || []});
+  walls: latest?.walls || [], tanks: latest?.tanks || [], rankings: rankingsData.players,
+  settlementVisible: Boolean(latest?.status === 'ended' && !$('spectatorSettlement').hidden)});
 function frame(now) { renderer.draw(now); requestAnimationFrame(frame); }
-connect(); requestAnimationFrame(frame);
+loadRankings(); connect(); requestAnimationFrame(frame);

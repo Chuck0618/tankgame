@@ -15,7 +15,7 @@ The complete manual is **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**. The d
 - Finite/unlimited ammunition and elapsed-time wall-proximity damage, including stationary tanks
 - Fifteen complete, editable Python presets with distinct targeting, movement, evasion, range, and ammo policies
 - Live player-code editor, preset loading, autopilot/fire switches, slot-specific reset, and renaming
-- Persistent name-keyed rankings plus a newest-first archive of the latest 30 settlements
+- Persistent name-keyed rankings, Competitors career-win columns, player-colored win-rate row bands, and a newest-first archive of the latest 30 settlements
 - Settlement overlay with winner, current entrants' career records, recent matches, and restart countdown
 - Continuous synthesized background music in addition to event effects; browser-gesture unlock and persistent mute
 - Canvas interpolation, exact turret/bullet bearings, shared control-room/spectator particles, coordinate-positioned wall-impact sparks, replay playback/seeking, and aspect-preserving mobile rendering with centered letterboxing
@@ -115,7 +115,7 @@ Both datasets survive server restarts. They are outside the public mount and exc
 
 Completed matches write `replays/replay-TIMESTAMP.json` and `replays/latest.json`. **Watch replay** loads the latest authoritative frames and supports pause, seeking, and exit. Replaying never controls the live engine.
 
-Open `/spectator` for a read-only audience view. The server ignores every control message on `/ws/spectator`; hiding buttons is not the only protection.
+Open `/spectator` for a read-only audience view. It includes career wins, win-rate bands, and a settlement overlay with the winner or draw, current entrants' career records, and the ten-second restart countdown. The server ignores every control message on `/ws/spectator`; hiding buttons is not the only protection.
 
 ## Custom AI code
 
