@@ -181,7 +181,7 @@ Each bullet additionally contains `ignore_walls`. Fortress bullets set it to `tr
 Finite ammunition decrements after each accepted shot. Firing is rejected at zero. `GET /api/settings` reads the live rules, and an HTTP POST updates them without resetting scores:
 
 ```json
-{"ammo_limit":30,"ammo_infinite":false,"wall_damage_rate":5,"wall_damage_range":20,"fortress_enabled":true,"fortress_hp":10000,"fortress_cooldown":0.28}
+{"ammo_limit":30,"ammo_infinite":false,"wall_damage_rate":5,"wall_damage_range":2,"fortress_enabled":true,"fortress_hp":10000,"fortress_cooldown":0.28}
 ```
 
 `ammo_limit` is an integer from 0 to 999. `ammo_infinite` is boolean. `wall_damage_rate` is numeric from 0 to 100 HP per second. Settings are validated and persisted atomically to `config/match.json`. Wall damage accumulates by elapsed time rather than by frame count. A tank destroyed by wall contact emits `DESTROY` with `source: null` and no kill is credited.
@@ -198,7 +198,7 @@ Additional event type:
 
 ## Wall proximity range
 
-`wall_damage_range` is a numeric distance from 0 to 150. It extends the wall-contact test to a proximity radius. A stationary tank within that range of a wall or map boundary takes `wall_damage_rate` HP per second. It does not need to move into the wall.
+`wall_damage_range` is a numeric distance from 0 to 150, defaulting to **2px** beyond the tank's 15px collision half-width. Ordinary proximity is safe: for a vertical wall at x=100, a tank centered at x=75 has a 10px edge gap and takes no damage, while x=83.5 has only a 1.5px gap and does take damage. A stationary tank in that narrow band takes `wall_damage_rate` HP per second. The parameter remains configurable for deliberately harsher rules.
 
 ## Random maps and central fortress
 

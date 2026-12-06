@@ -12,8 +12,8 @@ The complete manual is **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**. The d
 - Ten-second settlement countdown followed by an automatic fresh match on a new map
 - Random rectangular walls with enforced non-overlap and safe random spawn positions
 - Optional central fortress with independent HP, inactivity targeting, three-round spreads, and wall-penetrating ammunition; it is terrain, never a player or winner
-- Finite/unlimited ammunition and elapsed-time wall-proximity damage, including stationary tanks
-- Fifteen complete, editable Python presets with distinct targeting, movement, evasion, range, and ammo policies; every preset now proactively avoids walls and prioritizes escape from active wall damage
+- Finite/unlimited ammunition and elapsed-time wall damage with a default near-contact margin of only 2px beyond the collision body; ordinary nearby movement is safe
+- Fifteen complete, editable Python presets with distinct targeting, movement, evasion, range, and ammo policies; defensive styles avoid walls, while Hunter, Brawler, Berserker, and Avenger deliberately ignore wall damage
 - Live player-code editor, preset loading, always-on autopilot/firing, slot-specific reset, and renaming
 - Persistent name-keyed rankings, player-colored win-rate row bands, and a newest-first archive of the latest 30 settlements
 - Settlement overlay with winner, current entrants' career records, recent matches, and restart countdown
@@ -84,7 +84,7 @@ Select any of the eight player tabs, choose a preset, press **Load preset into e
 | Ammo Quartermaster | Conserve finite rounds and disengage at low ammo |
 | Kill-leader Avenger | Prioritize the current kill leader |
 
-The corresponding source files are real modules under `presets/`. Every module includes visible-wall and boundary repulsion within 72px, with priority escape when `me.wall_touching` is true, while preserving its distinctive combat behavior. The C++ server reads their complete contents for `GET /api/strategies`; no decision-tree interpreter exists.
+The corresponding source files are real modules under `presets/`. Eleven tactical/defensive modules include visible-wall and boundary repulsion within 72px, with priority escape when `me.wall_touching` is true. Hunter, Brawler, Berserker, and Avenger contain no wall-avoidance branch and make exactly the same decision whether wall damage is active or not. The C++ server reads the complete contents for `GET /api/strategies`; no decision-tree interpreter exists.
 
 ## Match rules and audio
 

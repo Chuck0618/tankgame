@@ -131,13 +131,16 @@ int main() {
         assert(a.wall_touching && a.hp == 95);
     }
     {
-        GameConfig cfg = test_config(100); cfg.wall_damage_rate = 5; cfg.wall_damage_range = 20;
+        GameConfig cfg = test_config(100); cfg.wall_damage_rate = 5; cfg.wall_damage_range = 2;
         Engine e(cfg, {"A", "B"}); e.status = "running";
         auto &a = e.tanks[0]; auto &b = e.tanks[1];
         a.x = 75; a.y = 100; b.x = 800; b.y = 500; e.walls = {{100, 0, 20, 600}};
         double x = a.x;
         for (int i = 0; i < 10; ++i) e.step(action(e, a));
-        assert(a.hp == 95 && a.x == x);  // Near and stationary still takes damage.
+        assert(!a.wall_touching && a.hp == 100 && a.x == x);  // Ten pixels away is safe.
+        a.x = 83.5;  // Collision edge is 1.5px from the wall: close enough to hurt.
+        for (int i = 0; i < 10; ++i) e.step(action(e, a));
+        assert(a.wall_touching && a.hp == 95 && a.x == 83.5);
     }
     {
         Engine e(test_config(), {"A", "B", "C", "D"});

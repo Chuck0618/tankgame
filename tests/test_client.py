@@ -30,6 +30,7 @@ class ClientCodeTests(unittest.TestCase):
     def test_all_preset_files_execute(self):
         paths = sorted(Path('presets').glob('*.py'))
         self.assertEqual(len(paths), 15)
+        offensive = {'hunter.py', 'brawler.py', 'berserker.py', 'avenger.py'}
         for path in paths:
             with self.subTest(preset=path.name):
                 source = path.read_text()
@@ -48,6 +49,13 @@ class ClientCodeTests(unittest.TestCase):
                 hazard["me"].update(x=100, y=100, wall_touching=True)
                 hazard["walls"] = [{"x": 115, "y": 0, "w": 20, "h": 600}]
                 avoided = run_strategy(hazard, {"code": source, "enabled": True, "fire": True})
+                if path.name in offensive:
+                    clear = state()
+                    clear["me"].update(x=100, y=100, wall_touching=False)
+                    clear["walls"] = []
+                    normal = run_strategy(clear, {"code": source, "enabled": True, "fire": True})
+                    self.assertEqual(avoided, normal)  # Wall state never changes offensive decisions.
+                    continue
                 self.assertEqual(avoided["move"], "W")
 
                 # Proactive boundary avoidance works before the first damage tick.

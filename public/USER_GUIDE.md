@@ -50,7 +50,7 @@ Each preset is a real `.py` file under `presets/` in the project root. The C++ s
 | `presets/quartermaster.py` | `quartermaster` | Ammo Quartermaster: conserve finite rounds and disengage at low ammo |
 | `presets/avenger.py` | `avenger` | Kill-leader Avenger: hunt the current kill leader |
 
-Every file is self-contained and exports `decide(state)`. All fifteen presets include proactive visible-wall and boundary avoidance within 72px; an active `me.wall_touching` warning takes priority over ordinary chasing, patrol, sniping, or retreat movement. The eight default slots use Hunter, Dodger, Hit and Run, Orbit, Random, Sentinel, Ambusher, and Flanker respectively. You can edit the files directly, copy them, or load them through the control panel and edit the code there.
+Every file is self-contained and exports `decide(state)`. Eleven tactical/defensive presets include proactive visible-wall and boundary avoidance within 72px; an active `me.wall_touching` warning takes priority over ordinary patrol, sniping, or retreat movement. Hunter, Brawler, Berserker, and Avenger deliberately ignore walls and wall damage to preserve their offensive behavior. The eight default slots use Hunter, Dodger, Hit and Run, Orbit, Random, Sentinel, Ambusher, and Flanker respectively. You can edit the files directly, copy them, or load them through the control panel and edit the code there.
 
 The server returns the file contents in `GET /api/strategies`, under the `presets` array. Each preset object contains `id`, `label`, `description`, and the complete `code` string.
 
@@ -165,12 +165,12 @@ The parameter panel applies changes to the current C++ engine and writes `config
 | Bullets per tank | `ammo_limit` | 30 | 0–999 | Initial/current finite ammunition; firing stops at zero |
 | Unlimited ammo | `ammo_infinite` | false | boolean | Never decrement ammunition; display `∞` |
 | Wall damage / second | `wall_damage_rate` | 5 | 0–100 | HP lost per second near a wall or map boundary |
-| Wall damage range | `wall_damage_range` | 20 | 0–150 | Proximity distance that activates wall damage, even when stationary |
+| Wall damage range | `wall_damage_range` | 2 | 0–150 | Extra distance beyond the collision body; default requires near-contact, even when stationary |
 | Central fortress | `fortress_enabled` | false | boolean | Immediately adds or removes the engine-controlled `FORT` unit |
 | Fortress HP | `fortress_hp` | 10000 | 100–100000 | Independent fortress health; not clamped to ordinary maximum HP |
 | Fortress burst cooldown | `fortress_cooldown` | 0.28 | 0.05–5 | Seconds between three-round fortress spreads |
 
-A tank does not need to move into a wall to take damage. Being inside the configured proximity range is enough. Every supplied Python preset now steers away from visible walls and map boundaries within 72px and prioritizes escape when `wall_touching` becomes true. Custom strategies should implement equivalent behavior if they use different tactics.
+The default rule requires near-contact: the tank has a 15px collision half-width and receives damage only when its outer collision edge is within **2px** of a wall or map boundary. Ordinary nearby movement is safe; a stationary tank also loses HP if it remains in that narrow band. Larger custom ranges can be selected deliberately. Eleven tactical/defensive Python presets steer away from visible walls and map boundaries within 72px and prioritize escape when `wall_touching` becomes true. Hunter, Brawler, Berserker, and Avenger intentionally do not consider wall damage. Custom strategies should choose and document either behavior explicitly.
 
 ### Random maps and central fortress
 
@@ -310,7 +310,7 @@ Changes one or more parameters. Omitted fields keep their current values.
   "ammo_limit": 40,
   "ammo_infinite": false,
   "wall_damage_rate": 6,
-  "wall_damage_range": 24,
+  "wall_damage_range": 2,
   "fortress_enabled": true,
   "fortress_hp": 10000,
   "fortress_cooldown": 0.28
@@ -576,7 +576,7 @@ To test a public deployment:
 ARENA_URL=https://huchq.cn:10004 python3 tests/browser.py
 ```
 
-The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous Pulse/Overdrive music advancement, track switching and mute, replay export, match controls, spectator read-only behavior, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, win-rate band widths without a W column, permanently enabled autopilot/firing, read-only spectator settlement, independent spectator audio/mute/track state, matching full ranking/history tables and settlement refresh, and automatic hide, uniform X/Y Canvas scaling with centered letterboxing, 320–430px layouts, high-DPR displays, and mobile overflow.
+The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous Pulse/Overdrive music advancement, track switching and mute, replay export, match controls, spectator read-only behavior, wall-safe tactical presets and wall-insensitive offensive presets, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, win-rate band widths without a W column, permanently enabled autopilot/firing, read-only spectator settlement, independent spectator audio/mute/track state, matching full ranking/history tables and settlement refresh, and automatic hide, uniform X/Y Canvas scaling with centered letterboxing, 320–430px layouts, high-DPR displays, and mobile overflow.
 
 ## 12. Troubleshooting
 

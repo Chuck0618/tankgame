@@ -14,7 +14,7 @@ struct GameConfig {
     double bullet_cooldown = 0.55;
     int bullet_damage = 25, max_hp = 100, ammo_limit = 30;
     bool ammo_infinite = false;
-    double wall_damage_rate = 5.0, wall_damage_range = 20.0;
+    double wall_damage_rate = 5.0, wall_damage_range = 2.0;
     bool fortress_enabled = false;
     double fortress_cooldown = 0.28;
     int fortress_hp = 10000;

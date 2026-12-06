@@ -314,7 +314,7 @@ with sync_playwright() as p:
         spectator.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_DAMAGE')", timeout=60000)
         with page.expect_response(lambda r: r.url.endswith('/api/settings') and r.request.method == 'POST'):
             page.locator('#resetSettingsBtn').click()
-        page.wait_for_function('window.__arenaProbe().settings.wall_damage_range===20')
+        page.wait_for_function('window.__arenaProbe().settings.wall_damage_range===2')
         spectator.wait_for_function("window.__arenaProbe().status==='ended' && window.__arenaProbe().settlementVisible", timeout=120000)
         assert_career_rows(spectator)
         spectator_tanks = spectator.evaluate('window.__arenaProbe().tanks')
