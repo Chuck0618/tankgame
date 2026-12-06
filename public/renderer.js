@@ -11,6 +11,7 @@ export class ArenaRenderer {
     this.receivedAt = 0;
     this.interval = 50;
     this.effects = [];
+    this.seenEffects = new Set();
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.resize = this.resize.bind(this);
     this.observer = new ResizeObserver(this.resize);
@@ -42,13 +43,19 @@ export class ArenaRenderer {
     if (!this.current || this.reducedMotion) return;
     const now = performance.now();
     for (const event of events) {
-      let x, y, color = '#ff8054';
-      if (event.target) {
-        const tank = this.current.tanks.find(item => item.id === event.target);
-        if (tank) { x = tank.x; y = tank.y; color = COLORS[this.current.tanks.indexOf(tank) % COLORS.length]; }
-      } else if (event.source) {
-        const tank = this.current.tanks.find(item => item.id === event.source);
-        if (tank) { x = tank.x; y = tank.y; }
+      this.seenEffects.add(event.type);
+      let x, y, color = event.type === 'WALL_HIT' ? '#a9c5d0' : '#ff8054';
+      // The engine supplies the actual collision point for wall impacts.
+      if (Number.isFinite(event.x) && Number.isFinite(event.y)) {
+        x = event.x; y = event.y;
+      } else {
+        // Muzzle particles belong to the shooter, not to the distant target.
+        const anchor = event.type === 'SHOT' ? event.source : event.target;
+        const tank = this.current.tanks.find(item => item.id === anchor);
+        if (tank) {
+          x = tank.x; y = tank.y;
+          color = tank.fortress ? '#ffd166' : COLORS[this.current.tanks.indexOf(tank) % COLORS.length];
+        }
       }
       if (event.tanks) {
         const points = this.current.tanks.filter(item => event.tanks.includes(item.id));
@@ -58,13 +65,14 @@ export class ArenaRenderer {
         }
       }
       if (x === undefined) continue;
-      const count = event.type === 'SHOT' ? 5 : 24;
+      const count = event.type === 'SHOT' ? 5 : event.type === 'WALL_HIT' ? 16 : event.type === 'WALL_DAMAGE' ? 8 : 24;
+      const duration = event.type === 'SHOT' ? 180 : event.type === 'WALL_HIT' ? 360 : 650;
       for (let i = 0; i < count; i++) {
         const angle = (i / count) * Math.PI * 2 + (event.target || event.source || '').length;
-        const speed = 25 + (i * 37 % 65);
+        const speed = (event.type === 'WALL_HIT' ? 45 : 25) + (i * 37 % 65);
         this.effects.push({x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-          start: now, duration: event.type === 'SHOT' ? 180 : 650,
-          color: i % 3 ? color : '#ffe0a3', size: 2 + i % 3});
+          start: now, duration, kind: event.type,
+          color: i % 3 ? color : '#ffe0a3', size: event.type === 'WALL_HIT' ? 1 + i % 2 : 2 + i % 3});
       }
     }
     if (this.effects.length > 160) this.effects.splice(0, this.effects.length - 160);
@@ -129,7 +137,9 @@ export class ArenaRenderer {
       ctx.fillStyle = '#29353b'; ctx.fillRect(-14, -10, 28, 20);
       ctx.restore(); return;
     }
-    ctx.rotate(ANGLES[tank.angle] ?? 0);
+    // Exact authoritative aim; the legacy eight-way angle remains only a fallback
+    // for old replay files recorded before turret_angle was introduced.
+    ctx.rotate(Number.isFinite(tank.turret_angle) ? tank.turret_angle : (ANGLES[tank.angle] ?? 0));
     ctx.fillStyle = '#081116'; ctx.fillRect(-18, -15, 36, 8); ctx.fillRect(-18, 7, 36, 8);
     ctx.fillStyle = color; ctx.fillRect(-15, -14, 29, 28);
     ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(-12, -11, 23, 5);

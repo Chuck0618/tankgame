@@ -633,6 +633,8 @@ window.__arenaProbe = () => ({
   replayIndex, replayPlaying,
   tankCount: lastLive?.tanks.length || 0,
   effectCount: renderer.effects.length,
+  seenEffects: [...renderer.seenEffects],
+  activeEffects: [...new Set(renderer.effects.map(effect => effect.kind))],
   selectedPlayer, strategy: selectedPlayer ? strategyPlayers[selectedPlayer] : null,
   presetCount: strategyPresets.length,
   roster: lastLive?.roster || [],

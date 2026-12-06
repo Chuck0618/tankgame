@@ -241,6 +241,11 @@ with sync_playwright() as p:
         assert spectator.locator('button').count() == 0
         assert spectator.locator('.standing').count() >= 4
         assert 'Preparation' not in spectator.locator('body').inner_text()
+        # The read-only page must run the same visual-event pipeline as the control room.
+        page.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_HIT')", timeout=60000)
+        spectator.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_HIT')", timeout=60000)
+        page.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_DAMAGE')", timeout=60000)
+        spectator.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_DAMAGE')", timeout=60000)
         spectator.screenshot(path=str(OUT / 'spectator.png'), full_page=True)
         print('console errors:', errors)
         print('failed requests:', failed)

@@ -11,6 +11,20 @@ static const std::unordered_map<std::string, std::pair<double, double>> DIRECTIO
 };
 static double round3(double value) { return std::round(value * 1000.0) / 1000.0; }
 
+static double direction_angle(const std::string &direction) {
+    auto found = DIRECTIONS.find(direction);
+    if (found == DIRECTIONS.end() || direction == "STAY") return 0.0;
+    return std::atan2(found->second.second, found->second.first);
+}
+
+static std::string nearest_direction(double angle) {
+    static const std::vector<std::string> directions = {"E", "SE", "S", "SW", "W", "NW", "N", "NE"};
+    const double step = std::acos(-1.0) / 4.0;
+    int index = static_cast<int>(std::round(angle / step)) % 8;
+    if (index < 0) index += 8;
+    return directions[index];
+}
+
 Engine::Engine(GameConfig config_, std::vector<std::string> names_)
     : config(config_), names(std::move(names_)), rng(std::random_device{}()) {
     rng.seed(rng() ^ static_cast<unsigned long>(
@@ -29,6 +43,7 @@ void Engine::reset() {
         tank.x = x; tank.y = y; tank.hp = config.max_hp;
         tank.ammo = config.ammo_infinite ? -1 : config.ammo_limit;
         tank.angle = angles[rng() % angles.size()];
+        tank.turret_angle = direction_angle(tank.angle);
         tanks.push_back(std::move(tank));
     }
     add_fortress();
@@ -106,7 +121,8 @@ void Engine::add_fortress() {
     fort.id = "FORT"; fort.name = "Central Fortress";
     fort.x = config.width / 2; fort.y = config.height / 2;
     fort.hp = config.fortress_hp; fort.fortress = true; fort.connected = true;
-    fort.ammo = -1; fort.angle = "S"; fort.last_x = fort.x; fort.last_y = fort.y;
+    fort.ammo = -1; fort.angle = "S"; fort.turret_angle = direction_angle("S");
+    fort.last_x = fort.x; fort.last_y = fort.y;
     tanks.push_back(std::move(fort));
 }
 
@@ -145,7 +161,8 @@ std::vector<Tank *> Engine::alive_tanks() {
 json Engine::tank_dict(const Tank &tank) const {
     return {
         {"id", tank.id}, {"name", tank.name}, {"x", round3(tank.x)}, {"y", round3(tank.y)},
-        {"hp", tank.hp}, {"max_hp", tank.fortress ? config.fortress_hp : config.max_hp}, {"angle", tank.angle},
+        {"hp", tank.hp}, {"max_hp", tank.fortress ? config.fortress_hp : config.max_hp},
+        {"angle", tank.angle}, {"turret_angle", round3(tank.turret_angle)},
         {"alive", tank.alive}, {"cooldown_ready", tank.cooldown <= 0},
         {"kills", tank.kills}, {"deaths", tank.deaths}, {"connected", tank.connected},
         {"last_action", tank.last_action}, {"last_fire", tank.last_fire},
@@ -213,7 +230,10 @@ void Engine::move_tank(Tank &tank, const std::string &direction) {
     if (!blocked(tank.x + dx, tank.y + dy)) { tank.x += dx; tank.y += dy; }
     else if (dx != 0 && !blocked(tank.x + dx, tank.y)) tank.x += dx;
     else if (dy != 0 && !blocked(tank.x, tank.y + dy)) tank.y += dy;
-    if (direction != "STAY") tank.angle = direction;
+    if (direction != "STAY") {
+        tank.angle = direction;
+        tank.turret_angle = direction_angle(direction);
+    }
 }
 
 void Engine::spawn_bullet(Tank &tank, double angle, bool ignore_walls) {
@@ -226,7 +246,10 @@ void Engine::spawn_bullet(Tank &tank, double angle, bool ignore_walls) {
 void Engine::fire(Tank &tank, Tank &target) {
     const double dx = target.x - tank.x, dy = target.y - tank.y;
     if (std::hypot(dx, dy) == 0) return;
-    spawn_bullet(tank, std::atan2(dy, dx), false);
+    const double aim = std::atan2(dy, dx);
+    tank.turret_angle = aim;
+    tank.angle = nearest_direction(aim);
+    spawn_bullet(tank, aim, false);
     tank.cooldown = config.bullet_cooldown;
     if (!config.ammo_infinite) tank.ammo = std::max(0, tank.ammo - 1);
     events.push_back({{"type", "SHOT"}, {"source", tank.id}, {"target", target.id}});
@@ -234,6 +257,8 @@ void Engine::fire(Tank &tank, Tank &target) {
 
 void Engine::fire_fortress(Tank &fortress, Tank &target) {
     const double base = std::atan2(target.y - fortress.y, target.x - fortress.x);
+    fortress.turret_angle = base;
+    fortress.angle = nearest_direction(base);
     for (double spread : {-0.13, 0.0, 0.13}) spawn_bullet(fortress, base + spread, true);
     fortress.cooldown = config.fortress_cooldown;
     events.push_back({{"type", "SHOT"}, {"source", fortress.id}, {"target", target.id}});
@@ -264,7 +289,9 @@ bool Engine::bullet_hit(Bullet &bullet) {
     if (bullet.ignore_walls && (bullet.x < 0 || bullet.y < 0 ||
                                 bullet.x > config.width || bullet.y > config.height)) return true;
     if (!bullet.ignore_walls && point_blocked(bullet.x, bullet.y)) {
-        events.push_back({{"type", "WALL_HIT"}, {"bullet", bullet.id}}); return true;
+        events.push_back({{"type", "WALL_HIT"}, {"bullet", bullet.id},
+                          {"x", round3(bullet.x)}, {"y", round3(bullet.y)}});
+        return true;
     }
     for (auto &tank : tanks) {
         if (!tank.alive || tank.id == bullet.owner_id) continue;

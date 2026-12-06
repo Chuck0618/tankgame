@@ -26,6 +26,7 @@ struct Tank {
     double x, y;
     int hp;
     std::string angle = "N";
+    double turret_angle = -1.5707963267948966;
     bool alive = true, connected = false;
     double cooldown = 0.0;
     int kills = 0, deaths = 0;

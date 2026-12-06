@@ -18,7 +18,7 @@ The complete manual is **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**. The d
 - Persistent name-keyed rankings plus a newest-first archive of the latest 30 settlements
 - Settlement overlay with winner, current entrants' career records, recent matches, and restart countdown
 - Continuous synthesized background music in addition to event effects; browser-gesture unlock and persistent mute
-- Canvas interpolation, particles, event feed, replay playback/seeking, and mobile layout
+- Canvas interpolation, exact turret/bullet bearings, shared control-room/spectator particles, coordinate-positioned wall-impact sparks, replay playback/seeking, and mobile layout
 - Separate `/spectator` page and server-enforced read-only `/ws/spectator` channel
 - C++ unit, Python preset, eight-process integration, real auto-restart, and real-browser tests
 

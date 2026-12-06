@@ -37,8 +37,28 @@ int main() {
         a.x = 50; a.y = 100; b.x = 200; b.y = 100; e.walls = {{100, 0, 10, 600}};
         e.step(action(e, a, "STAY", true, b.id));
         assert(e.bullets.empty());
-        bool wall_hit = false; for (auto &event : e.events) if (event["type"] == "WALL_HIT") wall_hit = true;
+        bool wall_hit = false;
+        for (auto &event : e.events) if (event["type"] == "WALL_HIT") {
+            wall_hit = true;
+            assert(event.contains("x") && event.contains("y"));
+            assert(event["x"].get<double>() >= 90 && event["x"].get<double>() <= 110);
+            assert(std::abs(event["y"].get<double>() - 100) < .001);
+        }
         assert(wall_hit);
+    }
+    {
+        GameConfig cfg = test_config(100); cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B"}); e.status = "running"; e.walls.clear();
+        auto &a = e.tanks[0]; auto &b = e.tanks[1];
+        a.x = 50; a.y = 100; b.x = 200; b.y = 160;
+        a.angle = "N"; a.turret_angle = -std::acos(-1.0) / 2.0;
+        const double expected = std::atan2(60.0, 150.0);
+        e.step(action(e, a, "STAY", true, b.id));
+        assert(e.bullets.size() == 1);
+        assert(std::abs(a.turret_angle - expected) < 1e-9);
+        assert(std::abs(std::atan2(e.bullets[0].vy, e.bullets[0].vx) - expected) < 1e-9);
+        assert(a.angle == "E");
+        assert(e.snapshot()["tanks"][0]["turret_angle"].is_number());
     }
     {
         Engine e(GameConfig{}, {"A", "B"}); e.status = "running";

@@ -32,7 +32,7 @@ Coordinate system and state:
 - Origin is the upper-left. X increases rightward; Y increases downward.
 - Map size: state["map_width"], state["map_height"].
 - state["frame_id"] is an integer. state["time_left"] is in seconds.
-- state["me"] contains id, name, x, y, hp, max_hp, angle, alive, cooldown_ready, kills, deaths, last_action, last_fire, ammo, ammo_infinite, wall_touching, fortress, and idle_seconds.
+- state["me"] contains id, name, x, y, hp, max_hp, angle, turret_angle, alive, cooldown_ready, kills, deaths, last_action, last_fire, ammo, ammo_infinite, wall_touching, fortress, and idle_seconds. `angle` is the compatible eight-way label; `turret_angle` is the exact firing bearing in radians.
 - state["enemies"] is a list with those tank fields plus alive and distance. distance is the Euclidean distance from me; do not recompute it. An enemy with fortress=true is the optional engine-controlled central fortress, with high HP and unlimited ammunition.
 - state["bullets"] contains id, x, y, vx, vy, owner_id, and ignore_walls. vx/vy are pixels per second. Use relative position and velocity to estimate closest approach when dodging. A fortress bullet with ignore_walls=true can cross interior walls.
 - state["walls"] contains non-overlapping rectangles with x, y, w, h. Walls are randomized on every reset. The server handles collision and wall sliding; your strategy may still avoid visible walls.

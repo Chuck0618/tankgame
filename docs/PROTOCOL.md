@@ -31,7 +31,7 @@ Sent at the beginning of each authoritative tick:
   "map_height": 600,
   "me": {
     "id": "T1", "name": "GPT", "x": 100, "y": 100,
-    "hp": 100, "max_hp": 100, "angle": "NE", "alive": true,
+    "hp": 100, "max_hp": 100, "angle": "NE", "turret_angle": -0.785, "alive": true,
     "cooldown_ready": true, "kills": 0, "deaths": 0,
     "connected": true, "last_action": "N", "last_fire": false
   },
@@ -47,7 +47,7 @@ Sent at the beginning of each authoritative tick:
 }
 ```
 
-Coordinates use a left-top origin. X increases rightward and Y increases downward. Bullet velocity is measured in pixels per second. `distance` is precomputed by the engine. All living enemies and all bullets are visible: this is an omniscient strategy environment.
+Coordinates use a left-top origin. X increases rightward and Y increases downward. Bullet velocity is measured in pixels per second. `distance` is precomputed by the engine. `turret_angle` is the exact aim in radians; firing sets it from `atan2(dy, dx)` before using that same bearing for the muzzle offset and bullet velocity. The older `angle` field is only the nearest eight-way compatibility label. All living enemies and all bullets are visible: this is an omniscient strategy environment.
 
 ## AI to server: `ACTION_REPLY`
 
@@ -94,7 +94,7 @@ Event types:
 - `HIT`: `source`, `target`, `hp`
 - `DESTROY`: `source`, `target`
 - `COLLISION`: `tanks` array; both tanks are destroyed
-- `WALL_HIT`: `bullet`
+- `WALL_HIT`: `bullet`, plus authoritative collision coordinates `x`, `y`
 - `MATCH_END`: `reason`, `winner_id`, `winner_name`
 
 The viewer interpolates positions only. It does not predict hits, apply damage, or decide a winner.

@@ -220,7 +220,8 @@ Every state contains `frame_id`, `time_left`, `map_width`, `map_height`, `me`, `
 | `id`, `name` | Stable tank ID and current player name |
 | `x`, `y` | Current center position |
 | `hp`, `max_hp` | Current and maximum health |
-| `angle` | Current eight-direction turret angle |
+| `angle` | Compatible eight-direction turret label |
+| `turret_angle` | Exact firing bearing in radians; renderer, muzzle, and bullet velocity use the same aim |
 | `alive` | Whether the tank can act or be targeted |
 | `cooldown_ready` | Whether a shot may be accepted |
 | `kills`, `deaths` | Current-match counters |
@@ -547,7 +548,7 @@ Open `/spectator`, or use the **Spectator view** link in the control-room header
 https://huchq.cn:10004/spectator
 ```
 
-It contains no start, pause, restart, strategy, parameter, or rename controls. Its `/ws/spectator` channel is also marked read-only on the server, so forged `CONTROL` messages are ignored.
+It contains no start, pause, restart, strategy, parameter, or rename controls. Its `/ws/spectator` channel is also marked read-only on the server, so forged `CONTROL` messages are ignored. The spectator page uses the same `ArenaRenderer.addEvents` pipeline as the control room, including muzzle particles, wall-damage particles, destruction effects, and coordinate-positioned wall-impact sparks.
 
 ## 11. Testing and verification
 
@@ -570,7 +571,7 @@ To test a public deployment:
 ARENA_URL=https://huchq.cn:10004 python3 tests/browser.py
 ```
 
-The tests cover C++ physics, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous music advancement and mute, replay export, match controls, spectator read-only behavior, and mobile overflow.
+The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous music advancement and mute, replay export, match controls, spectator read-only behavior, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, and mobile overflow.
 
 ## 12. Troubleshooting
 

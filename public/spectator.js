@@ -4,10 +4,19 @@ const $ = id => document.getElementById(id);
 const renderer = new ArenaRenderer($('arena'));
 let latest = null;
 let delay = 400;
+let lastEventFrame = 0;
+
+function processVisualEvents(snapshot) {
+  if (snapshot.frame_id < lastEventFrame) lastEventFrame = 0;
+  if (!snapshot.events?.length || snapshot.frame_id <= lastEventFrame) return;
+  lastEventFrame = snapshot.frame_id;
+  renderer.addEvents(snapshot.events);
+}
 
 function render(snapshot) {
   latest = snapshot;
   renderer.setSnapshot(snapshot);
+  processVisualEvents(snapshot);
   $('timeLeft').textContent = snapshot.time_left.toFixed(1);
   $('frameId').textContent = snapshot.frame_id;
   $('aliveCount').textContent = `${snapshot.tanks.filter(tank => tank.alive && !tank.fortress).length} players alive`;
@@ -47,6 +56,9 @@ function connect() {
   };
 }
 window.__arenaProbe = () => ({ready: Boolean(window.__ARENA_READY__), status: latest?.status,
-  tankCount: latest?.tanks.length || 0, frame: latest?.frame_id});
+  tankCount: latest?.tanks.length || 0, frame: latest?.frame_id,
+  effectCount: renderer.effects.length, seenEffects: [...renderer.seenEffects],
+  activeEffects: [...new Set(renderer.effects.map(effect => effect.kind))],
+  walls: latest?.walls || [], tanks: latest?.tanks || []});
 function frame(now) { renderer.draw(now); requestAnimationFrame(frame); }
 connect(); requestAnimationFrame(frame);
