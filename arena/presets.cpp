@@ -7,7 +7,7 @@ namespace arena {
 namespace {
 struct PresetInfo { const char *id, *label, *description; };
 const PresetInfo INFO[] = {
-    {"hunter", "Aggressive Hunter", "Chase the nearest enemy and fire whenever ready."},
+    {"hunter", "Aggressive Hunter", "Chase the nearest enemy; relocate instead of firing through a blocked lane."},
     {"dodger", "Bullet Dodger", "Prioritize closest-approach bullet evasion, then chase."},
     {"hit-and-run", "Hit and Run", "Retreat when close, advance when safe, and dodge bullets."},
     {"orbit", "Orbit Sniper", "Circle the nearest target while maintaining fire."},
@@ -16,12 +16,12 @@ const PresetInfo INFO[] = {
     {"ambusher", "Patient Ambusher", "Wait motionless for a close opening, then commit to the attack."},
     {"flanker", "Alternating Flanker", "Approach on changing diagonal flanks rather than a straight line."},
     {"wallflower", "Perimeter Patrol", "Circle a safe inner perimeter while firing across the arena."},
-    {"brawler", "Weakness Brawler", "Focus the lowest-HP player and stay at close range."},
+    {"brawler", "Weakness Brawler", "Focus the lowest-HP player and flank when the direct shot is blocked."},
     {"sniper", "Long-range Sniper", "Hold a 280–430 pixel firing band and retreat from rushes."},
     {"evader", "Survival Evader", "Dodge predicted bullet paths and escape the wall-damage band."},
-    {"berserker", "Wounded Berserker", "Zigzag while healthy and charge directly when badly injured."},
+    {"berserker", "Wounded Berserker", "Zigzag or charge by HP, but relocate when a wall blocks the shot."},
     {"quartermaster", "Ammo Quartermaster", "Conserve finite rounds, fire only at useful range, and disengage at low ammo."},
-    {"avenger", "Kill-leader Avenger", "Prioritize the player with the most kills, then hold dueling range."},
+    {"avenger", "Kill-leader Avenger", "Hunt the kill leader; leave a blocked dueling position instead of wasting shots."},
 };
 
 std::string read_preset(const std::string &id) {

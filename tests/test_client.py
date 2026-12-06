@@ -44,18 +44,31 @@ class ClientCodeTests(unittest.TestCase):
                 safe = run_strategy(dead, {"code": source, "enabled": True, "fire": True})
                 self.assertFalse(safe["fire"])
 
-                # Every style must leave an active wall-damage area, not chase through it.
-                hazard = state()
-                hazard["me"].update(x=100, y=100, wall_touching=True)
-                hazard["walls"] = [{"x": 115, "y": 0, "w": 20, "h": 600}]
-                avoided = run_strategy(hazard, {"code": source, "enabled": True, "fire": True})
                 if path.name in offensive:
                     clear = state()
                     clear["me"].update(x=100, y=100, wall_touching=False)
                     clear["walls"] = []
+                    damage_only = state()
+                    damage_only["me"].update(x=100, y=100, wall_touching=True)
+                    damage_only["walls"] = []
+                    self.assertEqual(
+                        run_strategy(damage_only, {"code": source, "enabled": True, "fire": True}),
+                        run_strategy(clear, {"code": source, "enabled": True, "fire": True}))
                     normal = run_strategy(clear, {"code": source, "enabled": True, "fire": True})
-                    self.assertEqual(avoided, normal)  # Wall state never changes offensive decisions.
+                    self.assertTrue(normal["fire"])
+                    blocked = state()
+                    blocked["me"].update(x=100, y=100, wall_touching=False)
+                    blocked["walls"] = [{"x": 140, "y": 50, "w": 20, "h": 100}]
+                    repositioned = run_strategy(blocked, {"code": source, "enabled": True, "fire": True})
+                    self.assertFalse(repositioned["fire"])
+                    self.assertNotEqual(repositioned["move"], "STAY")
                     continue
+
+                # Tactical styles leave only after the actual damage warning activates.
+                hazard = state()
+                hazard["me"].update(x=100, y=100, wall_touching=True)
+                hazard["walls"] = [{"x": 115, "y": 0, "w": 20, "h": 600}]
+                avoided = run_strategy(hazard, {"code": source, "enabled": True, "fire": True})
                 self.assertEqual(avoided["move"], "W")
 
                 # With no active warning, identical nearby geometry must not repel tanks.
