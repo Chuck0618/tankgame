@@ -1,160 +1,237 @@
-"""Cold-start four-process AI match and replay integration test."""
+"""Cold-start eight-client carrier, active-roster, replay, and restart integration test."""
 import asyncio
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 
 import aiohttp
 
 ROOT = Path(__file__).resolve().parents[1]
 PORT = 8011
+BASE = f"http://127.0.0.1:{PORT}"
 
 
-async def watch_match() -> None:
+async def snapshot_until(ws, predicate, timeout=16):
+    async def receive():
+        while True:
+            message = await ws.receive()
+            if message.type != aiohttp.WSMsgType.TEXT:
+                continue
+            data = message.json()
+            if data.get("type") == "GAME_SNAPSHOT" and predicate(data):
+                return data
+    return await asyncio.wait_for(receive(), timeout=timeout)
+
+
+async def watch_first_match():
     async with aiohttp.ClientSession() as session:
-        async with session.ws_connect(f"ws://127.0.0.1:{PORT}/ws/viewer") as ws:
-            frames = 0
-            while True:
-                message = await asyncio.wait_for(ws.receive(), timeout=15)
-                data = message.json()
-                if data.get("type") == "GAME_SNAPSHOT":
-                    frames += 1
-                    if data["status"] == "ended":
-                        assert data["result"] is not None
-                        assert len(data["tanks"]) == 4
-                        print(f"Match ended at frame {data['frame_id']}; viewer frames={frames}")
-                        return
+        async with session.ws_connect(f"{BASE}/ws/viewer") as ws:
+            ended = await snapshot_until(ws, lambda data: data["status"] == "ended")
+            assert ended["result"] is not None
+            assert len(ended["tanks"]) == 4
+            assert len(ended["roster"]) == 8
+            assert sum(player["connected"] for player in ended["roster"]) == 8
+            assert ended["auto_restart_seconds"] == 10
+            countdown = await snapshot_until(ws, lambda data: data["status"] == "ended" and data["restart_in"] is not None)
+            assert 0 <= countdown["restart_in"] <= 10
+            print(f"Match ended at frame {ended['frame_id']}; ten-second countdown={countdown['restart_in']}")
+            return ended
 
 
-async def spectator_is_read_only() -> None:
+async def wait_for_automatic_restart(previous_frame):
     async with aiohttp.ClientSession() as session:
-        async with session.ws_connect(f"ws://127.0.0.1:{PORT}/ws/spectator") as ws:
-            first = (await asyncio.wait_for(ws.receive(), timeout=3)).json()
-            await ws.send_json({"type": "CONTROL", "command": "restart"})
-            second = (await asyncio.wait_for(ws.receive(), timeout=3)).json()
-            assert first["status"] == "ended" and second["status"] == "ended"
-            assert first["frame_id"] == second["frame_id"]
-            print("Spectator control rejection verified")
+        async with session.ws_connect(f"{BASE}/ws/viewer") as ws:
+            running = await snapshot_until(
+                ws, lambda data: data["status"] == "running" and data["frame_id"] < previous_frame, timeout=16)
+            assert len(running["tanks"]) == 4
+            assert running["restart_in"] is None
+            print(f"Automatic restart verified at fresh frame {running['frame_id']}")
 
 
-def main() -> None:
+async def pause_and_verify_spectator():
+    async with aiohttp.ClientSession() as session:
+        async with session.ws_connect(f"{BASE}/ws/viewer") as viewer:
+            await snapshot_until(viewer, lambda data: data["status"] == "running")
+            await viewer.send_json({"type": "CONTROL", "command": "pause"})
+            paused = await snapshot_until(viewer, lambda data: data["status"] == "paused")
+            async with session.ws_connect(f"{BASE}/ws/spectator") as spectator:
+                first = await snapshot_until(spectator, lambda data: data["status"] == "paused")
+                await spectator.send_json({"type": "CONTROL", "command": "restart"})
+                second = await snapshot_until(spectator, lambda data: data["status"] == "paused")
+                assert first["frame_id"] == paused["frame_id"] == second["frame_id"]
+                return paused
+
+
+async def current_snapshot():
+    async with aiohttp.ClientSession() as session:
+        async with session.ws_connect(f"{BASE}/ws/viewer") as ws:
+            return await snapshot_until(ws, lambda _data: True)
+
+
+def request(path, body=None, expected=200):
+    options = {}
+    if body is not None:
+        options = {"data": json.dumps(body).encode(), "headers": {"Content-Type": "application/json"}, "method": "POST"}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(BASE + path, **options), timeout=4) as response:
+            assert response.status == expected
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        assert error.code == expected, error
+        return json.loads(error.read())
+
+
+def wait_for_health(work):
+    deadline = time.time() + 12
+    while True:
+        try:
+            health = request("/api/health")
+            if health["status"] == "ok":
+                return health
+        except Exception:
+            if time.time() > deadline:
+                raise
+            time.sleep(.1)
+
+
+def start_server(work):
+    return subprocess.Popen([
+        os.environ.get("TANK_SERVER_BIN", str(ROOT / "build" / "tank-server")),
+        "--port", str(PORT), "--tick-ms", "50", "--auto-start",
+    ], cwd=work)
+
+
+def main():
     server = None
     clients = None
     client_output = tempfile.TemporaryFile()
-    try:
-        server = subprocess.Popen([
-            os.environ.get("TANK_SERVER_BIN", str(ROOT / "build" / "tank-server")),
-            "--port", str(PORT), "--match-seconds", "3", "--tick-ms", "50", "--auto-start",
-        ], cwd=ROOT)
-        deadline = time.time() + 10
-        while True:
-            try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/health", timeout=1) as response:
-                    assert json.load(response)["status"] == "ok"
-                break
-            except Exception:
+    with tempfile.TemporaryDirectory(prefix="tank-arena-integration-") as directory:
+        work = Path(directory)
+        (work / "config").mkdir()
+        for name in ("roster.json", "strategies.json", "match.json"):
+            shutil.copy2(ROOT / "config" / name, work / "config" / name)
+        match = json.loads((work / "config" / "match.json").read_text())
+        match.update(match_seconds=3, fortress_enabled=False)
+        (work / "config" / "match.json").write_text(json.dumps(match))
+        (work / "presets").symlink_to(ROOT / "presets", target_is_directory=True)
+        (work / "public").symlink_to(ROOT / "public", target_is_directory=True)
+        try:
+            server = start_server(work)
+            wait_for_health(work)
+            clients = subprocess.Popen([
+                sys.executable, "-m", "clients.launch", "--server", f"ws://127.0.0.1:{PORT}/ws/ai",
+            ], cwd=ROOT, stdout=client_output, stderr=subprocess.STDOUT)
+            ended = asyncio.run(watch_first_match())
+
+            replay_file = work / "replays" / "latest.json"
+            deadline = time.time() + 4
+            while not replay_file.exists() and time.time() < deadline:
+                time.sleep(.05)
+            replay = json.loads(replay_file.read_text())
+            assert replay["format"] == "tank-arena-replay-v1"
+            assert len(replay["snapshots"]) > 10 and len(replay["names"]) == 4
+
+            ranked = request("/api/rankings")
+            assert len(ranked["players"]) == 4 and len(ranked["history"]) == 1
+            assert ranked["history"][0]["frames"] == ended["frame_id"]
+            assert isinstance(ranked["history"][0]["players"], list)
+            assert all(player["name"] != "Central Fortress" for player in ranked["players"])
+            print("Replay, permanent records, and structured settlement history verified")
+
+            asyncio.run(wait_for_automatic_restart(ended["frame_id"]))
+            asyncio.run(pause_and_verify_spectator())
+            print("Read-only spectator cannot restart a paused match")
+
+            strategies = request("/api/strategies")
+            assert len(strategies["players"]) == 8 and len(strategies["presets"]) == 15
+            assert len({preset["code"] for preset in strategies["presets"]}) == 15
+            settings = request("/api/settings", {
+                "ammo_limit": 2, "ammo_infinite": False, "wall_damage_rate": 7.5,
+                "max_hp": 120, "tank_speed": 150, "bullet_speed": 420,
+                "bullet_cooldown": .4, "bullet_damage": 20, "tick_ms": 50,
+                "match_seconds": 30, "fortress_enabled": True, "fortress_hp": 12000,
+                "fortress_cooldown": .3,
+            })
+            assert settings["ok"] and settings["fortress_hp"] == 12000
+            with_fortress = asyncio.run(current_snapshot())
+            fortress = next(tank for tank in with_fortress["tanks"] if tank["id"] == "FORT")
+            assert fortress["hp"] == fortress["max_hp"] == 12000
+            assert fortress["ammo"] is None and fortress["ammo_infinite"]
+            assert len([tank for tank in with_fortress["tanks"] if not tank["fortress"]]) == 4
+
+            selected = request("/api/roster", {"active": ["GPT", "Qwen"]})
+            assert selected["ok"] and selected["active"] == ["GPT", "Qwen"]
+            assert len(selected["players"]) == 8 and selected["active_connected"] == 2
+            asyncio.run(pause_and_verify_spectator())
+            two = asyncio.run(current_snapshot())
+            assert {tank["name"] for tank in two["tanks"] if not tank["fortress"]} == {"GPT", "Qwen"}
+            assert next(player for player in two["roster"] if player["name"] == "Qwen")["tank_id"] == "T2"
+            assert next(player for player in two["roster"] if player["name"] == "Claude")["tank_id"] is None
+            request("/api/roster", {"active": ["GPT"]}, expected=400)
+
+            names = json.loads((work / "config" / "roster.json").read_text())["names"]
+            eight = request("/api/roster", {"active": names})
+            assert eight["ok"] and len(eight["active"]) == 8
+            async def verify_eight():
+                async with aiohttp.ClientSession() as session:
+                    async with session.ws_connect(f"{BASE}/ws/viewer") as ws:
+                        snap = await snapshot_until(ws, lambda data: len([t for t in data["tanks"] if not t["fortress"]]) == 8)
+                        assert len(snap["roster"]) == 8
+            asyncio.run(verify_eight())
+            request("/api/roster", {"active": ["GPT", "Qwen"]})
+            asyncio.run(pause_and_verify_spectator())
+            print("Two-, four-, and eight-player entry selection verified with eight carriers online")
+
+            updated = request("/api/strategies", {"player": "Qwen", "config": {
+                "enabled": True, "fire": False, "preset": "sentinel",
+                "code": "def decide(state):\n    return {\"move\":\"STAY\",\"fire\":False,\"target_id\":None}\n",
+            }})
+            assert updated["ok"] and updated["players"]["Qwen"]["preset"] == "sentinel"
+            time.sleep(.3)
+            client_output.seek(0)
+            assert "Qwen strategy updated" in client_output.read().decode()
+
+            renamed = request("/api/players/rename", {"player": "Claude", "name": "ClaudePrime"})
+            assert renamed["ok"] and "ClaudePrime" in renamed["players"]
+            health = request("/api/health")
+            assert health["connected_ai"] == 8 and health["active_ai"] == 2
+            restored = request("/api/players/rename", {"player": "ClaudePrime", "name": "Claude"})
+            assert restored["ok"]
+            before_restart = request("/api/rankings")
+            assert all(player["name"] != "Central Fortress" for player in before_restart["players"])
+
+            server.terminate(); server.wait(timeout=5)
+            server = start_server(work)
+            deadline = time.time() + 15
+            while True:
+                health = wait_for_health(work)
+                if health["connected_ai"] == 8 and health["active_connected"] == 2:
+                    break
                 if time.time() > deadline:
-                    raise
-                time.sleep(0.1)
-        clients = subprocess.Popen([
-            sys.executable, "-m", "clients.launch", "--server",
-            f"ws://127.0.0.1:{PORT}/ws/ai",
-        ], cwd=ROOT, stdout=client_output, stderr=subprocess.STDOUT)
-        asyncio.run(watch_match())
-        replay = ROOT / "replays" / "latest.json"
-        deadline = time.time() + 5
-        while not replay.exists() and time.time() < deadline:
-            time.sleep(0.1)
-        data = json.loads(replay.read_text())
-        assert data["format"] == "tank-arena-replay-v1"
-        assert len(data["snapshots"]) > 10
-        assert len(data["names"]) == 4
-        print(f"Replay verified: {len(data['snapshots'])} snapshots")
-        request = urllib.request.Request(
-            f"http://127.0.0.1:{PORT}/api/strategies",
-            data=json.dumps({"player": "GPT", "config": {"enabled": True, "fire": False,
-                "preset": "sentinel", "code": "def decide(state):\n    return {\"move\":\"STAY\",\"fire\":False,\"target_id\":None}\n"}}).encode(),
-            headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(request, timeout=3) as response:
-            strategy_response = json.load(response)
-        assert strategy_response["ok"] and strategy_response["players"]["GPT"]["preset"] == "sentinel"
-        assert "decide(state)" in strategy_response["players"]["GPT"]["code"]
-        time.sleep(.3)
-        client_output.seek(0)
-        client_log = client_output.read().decode()
-        assert "GPT strategy updated" in client_log
-        print("Strategy API and live WebSocket update verified")
-        settings_request = urllib.request.Request(
-            f"http://127.0.0.1:{PORT}/api/settings",
-            data=json.dumps({"ammo_limit": 2, "ammo_infinite": False, "wall_damage_rate": 7.5,
-                             "max_hp": 120, "tank_speed": 150, "bullet_speed": 420,
-                             "bullet_cooldown": 0.4, "bullet_damage": 20,
-                             "tick_ms": 50, "match_seconds": 10}).encode(),
-            headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(settings_request, timeout=3) as response:
-            settings = json.load(response)
-        assert settings["ok"] and settings["ammo_limit"] == 2 and settings["wall_damage_rate"] == 7.5
-        assert settings["max_hp"] == 120 and settings["tank_speed"] == 150 and settings["bullet_speed"] == 420
-        asyncio.run(spectator_is_read_only())
-        reset = urllib.request.Request(
-            f"http://127.0.0.1:{PORT}/api/settings",
-            data=json.dumps({"ammo_limit": 30, "ammo_infinite": False, "wall_damage_rate": 5}).encode(),
-            headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(reset, timeout=3) as response:
-            assert json.load(response)["ok"]
-        print("Match settings persistence and read-only spectator verified")
-        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/rankings", timeout=3) as response:
-            rankings = json.load(response)
-        assert rankings["permanent"] and rankings["identity"] == "name"
-        assert len(rankings["players"]) == 4
-        assert all(p["matches"] >= 1 and p["wins"] + p["losses"] == p["matches"] for p in rankings["players"])
-        rename = urllib.request.Request(
-            f"http://127.0.0.1:{PORT}/api/players/rename",
-            data=json.dumps({"player": "Claude", "name": "ClaudePrime"}).encode(),
-            headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(rename, timeout=3) as response:
-            renamed = json.load(response)
-        assert renamed["ok"] and "ClaudePrime" in renamed["players"]
-        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/health", timeout=3) as response:
-            assert json.load(response)["connected_ai"] == 4
-        restore = urllib.request.Request(
-            f"http://127.0.0.1:{PORT}/api/players/rename",
-            data=json.dumps({"player": "ClaudePrime", "name": "Claude"}).encode(),
-            headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(restore, timeout=3) as response:
-            assert json.load(response)["ok"]
-        server.terminate(); server.wait(timeout=5)
-        server = subprocess.Popen([
-            os.environ.get("TANK_SERVER_BIN", str(ROOT / "build" / "tank-server")),
-            "--port", str(PORT), "--match-seconds", "3", "--tick-ms", "50", "--auto-start",
-        ], cwd=ROOT)
-        deadline = time.time() + 10
-        while True:
-            try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/rankings", timeout=1) as response:
-                    restarted = json.load(response)
-                break
-            except Exception:
-                if time.time() > deadline: raise
+                    raise AssertionError(health)
                 time.sleep(.1)
-        assert restarted["players"] == rankings["players"]
-        print("Rename, connected-client preservation, and restart-persistent rankings verified")
-    finally:
-        client_output.close()
-        for process in (clients, server):
-            if process is not None and process.poll() is None:
-                process.terminate()
-        for process in (clients, server):
-            if process is not None:
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
+            after_restart = request("/api/rankings")
+            assert after_restart["players"] == before_restart["players"]
+            assert after_restart["history"] == before_restart["history"]
+            print("Strategy delivery, inactive-player rename, and persistent history verified")
+        finally:
+            client_output.close()
+            for process in (clients, server):
+                if process is not None and process.poll() is None:
+                    process.terminate()
+            for process in (clients, server):
+                if process is not None:
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
 
 
 if __name__ == "__main__":

@@ -7,10 +7,10 @@ using namespace arena;
 int main(int argc, char **argv) {
     try {
         GameConfig config;
-        std::vector<std::string> names = {"GPT", "Claude", "Gemini", "DeepSeek"};
+        std::vector<std::string> names = {"GPT", "Claude", "Gemini", "DeepSeek", "Qwen", "Kimi", "Grok", "Copilot"};
         std::string host = "127.0.0.1";
         int port = 8000;
-        bool auto_start = false;
+        bool auto_start = true;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             auto next = [&]() -> std::string {
@@ -30,7 +30,7 @@ int main(int argc, char **argv) {
             else if (arg == "--no-auto-start") auto_start = false;
             else throw std::invalid_argument("unknown argument: " + arg);
         }
-        if (names.empty() || port < 1 || port > 65535 || config.tick_ms < 10 ||
+        if (names.size() < 2 || names.size() > 8 || port < 1 || port > 65535 || config.tick_ms < 10 ||
             config.tick_ms > 1000 || config.match_seconds <= 0 || config.bullet_speed <= 0 ||
             config.bullet_cooldown < 0) throw std::invalid_argument("invalid server configuration");
         ArenaServer server(Engine(config, names), "public", auto_start);

@@ -5,6 +5,7 @@ __pycache__/
 logs/
 build/
 data/stats.json
+data/history.json
 replays/
 *.log
 .DS_Store

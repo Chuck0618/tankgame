@@ -1,4 +1,5 @@
 #include "arena.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -62,7 +63,7 @@ int main() {
     }
     {
         Engine e(test_config(), {"A", "B", "C", "D"});
-        assert(e.status == "preparing");
+        assert(e.status == "waiting");
         std::vector<std::pair<double, double>> before;
         for (const auto &tank : e.tanks) before.emplace_back(tank.x, tank.y);
         for (size_t i = 0; i < e.tanks.size(); ++i) {
@@ -104,17 +105,98 @@ int main() {
     {
         GameConfig cfg = test_config(100); cfg.wall_damage_rate = 5;
         Engine e(cfg, {"A", "B"}); e.status = "running";
-        auto &a = e.tanks[0]; a.x = 85; a.y = 100; e.walls = {{100, 0, 20, 600}};
+        auto &a = e.tanks[0]; auto &b = e.tanks[1];
+        a.x = 85; a.y = 100; b.x = 800; b.y = 500; e.walls = {{100, 0, 20, 600}};
         for (int i = 0; i < 10; ++i) e.step(action(e, a));
         assert(a.wall_touching && a.hp == 95);
     }
     {
         GameConfig cfg = test_config(100); cfg.wall_damage_rate = 5; cfg.wall_damage_range = 20;
         Engine e(cfg, {"A", "B"}); e.status = "running";
-        auto &a = e.tanks[0]; a.x = 75; a.y = 100; e.walls = {{100, 0, 20, 600}};
+        auto &a = e.tanks[0]; auto &b = e.tanks[1];
+        a.x = 75; a.y = 100; b.x = 800; b.y = 500; e.walls = {{100, 0, 20, 600}};
         double x = a.x;
         for (int i = 0; i < 10; ++i) e.step(action(e, a));
         assert(a.hp == 95 && a.x == x);  // Near and stationary still takes damage.
+    }
+    {
+        Engine e(test_config(), {"A", "B", "C", "D"});
+        std::string first;
+        for (const auto &wall : e.walls) first += std::to_string(wall.x) + ':' + std::to_string(wall.y) + ';';
+        e.reset();
+        std::string second;
+        for (const auto &wall : e.walls) second += std::to_string(wall.x) + ':' + std::to_string(wall.y) + ';';
+        assert(first != second);  // A reset creates a new map, not only new tank positions.
+    }
+    {
+        GameConfig cfg = test_config(); cfg.fortress_enabled = true; cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B", "C", "D"}); e.status = "running";
+        auto *fort = e.by_id("FORT");
+        assert(fort && fort->alive && fort->hp == cfg.fortress_hp && fort->fortress);
+        e.tanks[0].idle_seconds = 5.0;  // Most inactive player is the preferred target.
+        e.step({});
+        assert(e.bullets.size() == 3);
+        for (const auto &bullet : e.bullets) assert(bullet.ignore_walls && bullet.owner_id == "FORT");
+        assert(fort->hp == cfg.fortress_hp);
+        bool targeted = false;
+        for (const auto &event : e.events) if (event["type"] == "SHOT" && event["target"] == e.tanks[0].id) targeted = true;
+        assert(targeted);
+        const auto replay = e.replay();
+        assert(replay["config"]["fortress_enabled"] == true);
+        assert(replay["config"]["fortress_hp"] == cfg.fortress_hp);
+        assert(replay["config"]["fortress_cooldown"] == cfg.fortress_cooldown);
+    }
+    {
+        GameConfig cfg = test_config(100, 2000); cfg.fortress_enabled = true; cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B", "C", "D"}); e.status = "running";
+        e.walls = {{100, 0, 10, 600}};
+        for (size_t i = 0; i < e.tanks.size(); ++i) {
+            if (!e.tanks[i].fortress) { e.tanks[i].x = 650 + i * 55; e.tanks[i].y = 500; }
+        }
+        e.by_id("FORT")->cooldown = 5;
+        e.bullets = {{1, 90, 50, 2000, 0, "FORT", true}};
+        e.step({});
+        auto crossed = std::find_if(e.bullets.begin(), e.bullets.end(), [](const Bullet &b) { return b.id == 1; });
+        assert(crossed != e.bullets.end() && crossed->x > 110);  // Actually crosses the wall.
+
+        e.bullets = {{2, 90, 150, 2000, 0, "T1", false}};
+        e.step({});
+        assert(std::find_if(e.bullets.begin(), e.bullets.end(), [](const Bullet &b) { return b.id == 2; }) == e.bullets.end());
+
+        e.bullets = {{3, 950, 50, 2000, 0, "FORT", true}};
+        e.step({});
+        assert(std::find_if(e.bullets.begin(), e.bullets.end(), [](const Bullet &b) { return b.id == 3; }) == e.bullets.end());
+    }
+    {
+        GameConfig cfg = test_config(); cfg.fortress_enabled = true;
+        Engine e(cfg, {"A", "B", "C", "D", "E", "F", "G", "H"});
+        for (int round = 0; round < 25; ++round) {
+            if (round) e.reset();
+            assert(e.tanks.size() == 9);  // Eight entrants plus one non-player hazard.
+            for (size_t i = 0; i < e.walls.size(); ++i) {
+                for (size_t j = i + 1; j < e.walls.size(); ++j) {
+                    const auto &a = e.walls[i]; const auto &b = e.walls[j];
+                    assert(!(a.x < b.x + b.w && a.x + a.w > b.x &&
+                             a.y < b.y + b.h && a.y + a.h > b.y));
+                }
+            }
+            for (const auto &tank : e.tanks) {
+                if (tank.fortress) continue;
+                for (const auto &wall : e.walls) {
+                    assert(!(tank.x + 15 > wall.x && tank.x - 15 < wall.x + wall.w &&
+                             tank.y + 15 > wall.y && tank.y - 15 < wall.y + wall.h));
+                }
+            }
+        }
+    }
+    {
+        GameConfig cfg = test_config(); cfg.fortress_enabled = true; cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B"}); e.status = "running"; e.walls.clear();
+        e.tanks[0].x = e.tanks[1].x = 100;
+        e.tanks[0].y = e.tanks[1].y = 100;
+        e.step({});
+        assert(e.status == "ended" && e.match_result["winner_id"].is_null());
+        assert(e.match_result["winner_name"].is_null());  // Fortress cannot win or become a player.
     }
     std::cout << "C++ engine tests passed\n";
 }

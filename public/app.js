@@ -2,6 +2,7 @@ import { ArenaRenderer } from './renderer.js';
 import { ArenaAudio } from './audio.js';
 
 const $ = id => document.getElementById(id);
+const COLORS = ['#ff8054', '#b7ec74', '#76a9ff', '#d99aff', '#ffd166', '#5bd8cb', '#ff6e7a', '#a7b5c5'];
 const renderer = new ArenaRenderer($('arena'));
 const audio = new ArenaAudio();
 let ws = null;
@@ -38,11 +39,13 @@ function tankName(snapshot, id) {
 function eventText(snapshot, event) {
   if (event.type === 'SHOT') return `${tankName(snapshot, event.source)} fired at ${tankName(snapshot, event.target)}`;
   if (event.type === 'HIT') return `${tankName(snapshot, event.target)} was hit · ${event.hp} HP`;
-  if (event.type === 'DESTROY') return `${tankName(snapshot, event.target)} destroyed by ${tankName(snapshot, event.source)}`;
+  if (event.type === 'DESTROY') return event.source
+    ? `${tankName(snapshot, event.target)} destroyed by ${tankName(snapshot, event.source)}`
+    : `${tankName(snapshot, event.target)} destroyed by wall damage`;
   if (event.type === 'COLLISION') return `Collision: ${event.tanks.map(id => tankName(snapshot, id)).join(' + ')}`;
   if (event.type === 'WALL_HIT') return 'A bullet hit a wall';
   if (event.type === 'WALL_DAMAGE') return `${tankName(snapshot, event.target)} is taking wall damage · ${event.hp} HP`;
-  if (event.type === 'MATCH_END') return `Winner: ${event.winner_name || 'none'}`;
+  if (event.type === 'MATCH_END') return event.winner_name ? `Winner: ${event.winner_name}` : 'Match drawn';
   return event.type;
 }
 
@@ -71,113 +74,184 @@ function processEvents(snapshot) {
 function renderStandings(snapshot) {
   const standings = $('standings');
   standings.replaceChildren();
-  const sorted = [...snapshot.tanks].sort((a, b) => Number(b.alive) - Number(a.alive) || b.kills - a.kills || b.hp - a.hp);
+  const players = snapshot.tanks.filter(tank => !tank.fortress);
+  const sorted = [...players].sort((a, b) => Number(b.alive) - Number(a.alive) || b.kills - a.kills || b.hp - a.hp);
+  const fortress = snapshot.tanks.find(tank => tank.fortress);
+  if (fortress) sorted.push(fortress);
   for (const tank of sorted) {
     const row = document.createElement('div');
-    row.className = 'standing' + (tank.alive ? '' : ' dead');
+    row.className = 'standing' + (tank.alive ? '' : ' dead') + (tank.fortress ? ' fortress-row' : '');
     const name = document.createElement('div');
     name.className = 'tank-name';
     const swatch = document.createElement('span');
     swatch.className = 'tank-swatch';
     const index = snapshot.tanks.indexOf(tank);
-    swatch.style.setProperty('--tank-color', ['#ff8054', '#b7ec74', '#76a9ff', '#d99aff'][index % 4] || '#ffd166');
-    swatch.style.background = 'var(--tank-color)';
+    swatch.style.background = tank.fortress ? '#ffd166' : COLORS[index % COLORS.length];
     const copy = document.createElement('div');
     const strong = document.createElement('strong');
     strong.textContent = tank.name;
     const small = document.createElement('small');
-    small.textContent = tank.alive ? `${tank.id} · ${tank.connected ? 'ONLINE' : 'OFFLINE'}` : 'DESTROYED';
+    small.textContent = !tank.alive ? 'DESTROYED' : tank.fortress ? `${tank.id} · ARENA HAZARD · NOT A PLAYER` : `${tank.id} · ${tank.connected ? 'ONLINE' : 'OFFLINE'}`;
     copy.append(strong, small); name.append(swatch, copy);
-    const kills = document.createElement('span'); kills.className = 'kills'; kills.textContent = tank.kills;
+    const kills = document.createElement('span'); kills.className = 'kills'; kills.textContent = tank.fortress ? '—' : tank.kills;
     const hp = document.createElement('span'); hp.className = 'hp'; hp.textContent = `${tank.hp}`;
     const ammo = document.createElement('span'); ammo.className = 'ammo'; ammo.textContent = tank.ammo_infinite ? '∞' : String(tank.ammo);
-    const action = document.createElement('span'); action.className = 'action'; action.textContent = tank.last_action;
+    const action = document.createElement('span'); action.className = 'action'; action.textContent = tank.fortress ? 'ENGINE' : tank.last_action;
     row.append(name, kills, hp, ammo, action); standings.append(row);
   }
-  $('aliveCount').textContent = `${snapshot.tanks.filter(tank => tank.alive).length} alive`;
+  $('aliveCount').textContent = `${players.filter(tank => tank.alive).length} players alive`;
 }
 
 function renderConnectionRoster(snapshot) {
-  const connectedCount = snapshot.tanks.filter(tank => tank.connected).length;
-  $('connectionSummary').textContent = `${connectedCount} / ${snapshot.tanks.length} clients connected`;
-  const roster = $('connectionRoster');
-  roster.replaceChildren();
-  for (const tank of snapshot.tanks) {
+  const roster = snapshot.roster || [];
+  const connectedCount = roster.filter(player => player.connected).length;
+  const activeCount = roster.filter(player => player.active).length;
+  $('connectionSummary').textContent = `${connectedCount} / ${roster.length} clients connected · ${activeCount} entered`;
+  const container = $('connectionRoster');
+  container.replaceChildren();
+  for (const player of roster) {
     const item = document.createElement('div');
-    item.className = 'connection-item' + (tank.connected ? ' online' : '');
+    item.className = 'connection-item' + (player.connected ? ' online' : '') + (player.active ? ' active' : ' standby');
     const dot = document.createElement('span'); dot.className = 'dot';
-    const name = document.createElement('strong'); name.textContent = tank.name;
-    const state = document.createElement('small'); state.textContent = tank.connected ? 'CONNECTED' : 'WAITING';
-    item.append(dot, name, state); roster.append(item);
+    const name = document.createElement('strong'); name.textContent = player.name;
+    const state = document.createElement('small');
+    state.textContent = `${player.active ? (player.tank_id || 'ACTIVE') : 'STANDBY'} · ${player.connected ? 'ONLINE' : 'OFFLINE'}`;
+    item.append(dot, name, state); container.append(item);
   }
 }
 
 function updatePlayerConnections(snapshot) {
   for (const button of document.querySelectorAll('.player-tab[data-player]')) {
-    const tank = snapshot.tanks.find(item => item.name === button.dataset.player);
-    button.classList.toggle('online', Boolean(tank?.connected));
-    button.title = tank?.connected ? 'Client connected' : 'Client not connected';
+    const player = snapshot.roster?.find(item => item.name === button.dataset.player);
+    button.classList.toggle('online', Boolean(player?.connected));
+    button.classList.toggle('entered', Boolean(player?.active));
+    button.title = `${player?.connected ? 'Client connected' : 'Client offline'} · ${player?.active ? 'current entrant' : 'standby'}`;
   }
 }
 
+let participantSelection = new Set();
+let participantRosterKey = '';
+let participantsDirty = false;
+
+function updateParticipantCount() {
+  $('participantCount').textContent = `${participantSelection.size} selected`;
+  $('applyPlayersBtn').disabled = participantSelection.size < 2 || participantSelection.size > 8;
+}
+
+function renderParticipantGrid(snapshot) {
+  const grid = $('participantGrid');
+  grid.replaceChildren();
+  for (const player of snapshot.roster || []) {
+    const label = document.createElement('label');
+    label.className = 'participant-option' + (participantSelection.has(player.name) ? ' selected' : '');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox'; checkbox.checked = participantSelection.has(player.name);
+    checkbox.dataset.player = player.name;
+    checkbox.setAttribute('aria-label', `Include ${player.name}`);
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) participantSelection.add(player.name);
+      else participantSelection.delete(player.name);
+      participantsDirty = true;
+      label.classList.toggle('selected', checkbox.checked);
+      updateParticipantCount();
+      $('participantStatus').textContent = 'Entry list edited. Apply it to restart with these participants.';
+    });
+    const copy = document.createElement('span');
+    const name = document.createElement('strong'); name.textContent = player.name;
+    const status = document.createElement('small');
+    status.textContent = `${player.preset || 'custom'} · ${player.connected ? 'client online' : 'client offline'}`;
+    copy.append(name, status); label.append(checkbox, copy); grid.append(label);
+  }
+  updateParticipantCount();
+}
+
+function syncParticipantSelection(snapshot) {
+  const roster = snapshot.roster || [];
+  if (!participantsDirty) participantSelection = new Set(roster.filter(player => player.active).map(player => player.name));
+  const key = JSON.stringify(roster.map(player => [player.name, player.connected, player.active, player.preset]));
+  if (key !== participantRosterKey) {
+    participantRosterKey = key;
+    renderParticipantGrid(snapshot);
+  } else updateParticipantCount();
+}
+
 function updateUI(snapshot) {
+  const connectionSnapshot = snapshot.roster ? snapshot : (lastLive || snapshot);
   $('timeLeft').textContent = snapshot.time_left.toFixed(1);
   $('frameId').textContent = snapshot.frame_id;
   renderStandings(snapshot);
-  renderConnectionRoster(snapshot);
-  updatePlayerConnections(snapshot);
+  renderConnectionRoster(connectionSnapshot);
+  updatePlayerConnections(connectionSnapshot);
+  syncParticipantSelection(connectionSnapshot);
   if (connected) {
-    const online = snapshot.tanks.filter(tank => tank.connected).length;
-    $('connectionText').textContent = `${online}/${snapshot.tanks.length} clients online`;
+    const roster = connectionSnapshot.roster || [];
+    $('connectionText').textContent = `${roster.filter(player => player.connected).length}/${roster.length} hosted clients online`;
   }
   const status = snapshot.status;
-  const preparing = ['waiting', 'preparing'].includes(status);
-  $('pauseBtn').textContent = status === 'paused' ? 'Resume' : 'Pause';
   const replaying = mode === 'replay';
-  $('connectionSummary').hidden = !preparing;
-  $('connectionRoster').hidden = !preparing;
-  $('startBtn').disabled = replaying || !preparing;
+  const roster = connectionSnapshot.roster || [];
+  const active = roster.filter(player => player.active);
+  const ready = active.length >= 2 && active.every(player => player.connected);
+  $('pauseBtn').textContent = status === 'paused' ? 'Resume' : 'Pause';
+  $('startBtn').disabled = replaying || status !== 'waiting' || !ready;
   $('pauseBtn').disabled = replaying || !['running', 'paused'].includes(status);
-  $('restartBtn').disabled = replaying || preparing;
+  $('restartBtn').disabled = replaying;
   $('replayBtn').disabled = replaying;
   $('replayControls').hidden = !replaying;
   $('replayBadge').hidden = !replaying;
+  $('overlay').classList.toggle('settled', status === 'ended' && !replaying);
+  $('winnerShowcase').hidden = status !== 'ended' || !snapshot.result?.winner_id || replaying;
+  $('settlementHistory').hidden = status !== 'ended' || replaying;
+  $('restartCountdown').hidden = status !== 'ended' || replaying;
+  if (status === 'ended') {
+    const winnerId = snapshot.result?.winner_id;
+    const winnerTank = snapshot.tanks.find(tank => tank.id === winnerId);
+    const winnerIndex = snapshot.tanks.indexOf(winnerTank);
+    const color = COLORS[Math.max(0, winnerIndex) % COLORS.length];
+    $('winnerShowcase').style.setProperty('--winner-color', color);
+    $('winnerName').textContent = snapshot.result?.winner_name || 'No winner';
+    $('winnerVehicle').setAttribute('aria-label', `Winning tank: ${snapshot.result?.winner_name || 'none'}`);
+    $('restartSeconds').textContent = Number(snapshot.restart_in ?? 10).toFixed(1);
+    renderSettlementHistory(snapshot);
+  }
   if (replaying) {
     $('overlay').hidden = true;
     $('statusLine').textContent = `Replay frame ${snapshot.frame_id} · ${replayIndex + 1}/${replayData.snapshots.length}`;
     return;
   }
   $('overlay').hidden = status === 'running' && connected;
-  $('overlayStartBtn').hidden = !(preparing || status === 'ended') || !connected;
+  $('overlayStartBtn').hidden = !['waiting', 'ended'].includes(status) || !connected;
+  $('overlayStartBtn').disabled = status === 'waiting' && !ready;
   if (!connected) {
     $('overlayKicker').textContent = 'TRANSPORT DISCONNECTED';
     $('overlayTitle').textContent = 'Reconnecting to the engine';
     $('overlayText').textContent = 'The latest received frame remains visible while the viewer reconnects.';
-  } else if (preparing) {
-    $('overlayKicker').textContent = 'PREPARATION PHASE';
-    $('overlayTitle').textContent = 'Players are taking positions';
-    $('overlayText').textContent = 'Each tank starts at a random safe position. Verify that every client is online, then start the match.';
-    $('overlayStartBtn').textContent = 'Start match →';
+  } else if (status === 'waiting') {
+    const online = active.filter(player => player.connected).length;
+    $('overlayKicker').textContent = 'AUTOMATIC START';
+    $('overlayTitle').textContent = 'Waiting for selected clients';
+    $('overlayText').textContent = `${online} / ${active.length} selected clients are online. No preparation click is needed; the match starts as soon as all are connected.`;
+    $('overlayStartBtn').textContent = 'Start now →';
   } else if (status === 'paused') {
     $('overlayKicker').textContent = 'SIMULATION PAUSED';
     $('overlayTitle').textContent = 'Physics can wait';
     $('overlayText').textContent = 'Use Resume or press Space to continue from the exact same frame.';
   } else if (status === 'ended') {
-    $('overlayKicker').textContent = 'MATCH COMPLETE';
-    $('overlayTitle').textContent = `${snapshot.result?.winner_name || 'No one'} wins`;
-    $('overlayText').textContent = `The full replay is ready · ${snapshot.frame_id} authoritative frames recorded.`;
-    $('overlayStartBtn').textContent = 'Restart match →';
+    $('overlayKicker').textContent = 'MATCH COMPLETE · PERMANENT HISTORY UPDATED';
+    $('overlayTitle').textContent = snapshot.result?.winner_name ? `${snapshot.result.winner_name} wins` : 'Match drawn';
+    $('overlayText').textContent = `${snapshot.frame_id} authoritative frames · replay saved · career records and recent settlements below.`;
+    $('overlayStartBtn').textContent = 'Restart now →';
   }
-  if (connected) $('statusLine').textContent = `Authoritative engine: ${status.toUpperCase()} · all actions validated by frame`;
+  if (connected) $('statusLine').textContent = status === 'ended'
+    ? `Settlement saved · automatic restart in ${Number(snapshot.restart_in ?? 10).toFixed(1)} seconds`
+    : `Authoritative engine: ${status.toUpperCase()} · all actions validated by frame`;
 }
 
 function acceptSnapshot(snapshot) {
   if (snapshot.type !== 'GAME_SNAPSHOT') return;
+  const newlySettled = snapshot.status === 'ended' && lastLive?.status !== 'ended';
   lastLive = snapshot;
-  if (snapshot.status === 'ended' && snapshot.frame_id !== lastRankedFrame) {
-    lastRankedFrame = snapshot.frame_id;
-    loadRankings();
-  }
+  if (newlySettled) loadRankings();
   if (mode === 'live') {
     renderer.setSnapshot(snapshot);
     updateUI(snapshot);
@@ -254,9 +328,9 @@ function exitReplay() {
 }
 
 function updateAudio() {
-  $('muteBtn').textContent = audio.muted ? 'Sound off' : 'Sound on';
+  $('muteBtn').textContent = audio.muted ? 'Audio off' : 'Audio on';
   $('muteBtn').setAttribute('aria-pressed', String(audio.muted));
-  $('muteBtn').setAttribute('aria-label', audio.muted ? 'Enable sound' : 'Mute sound');
+  $('muteBtn').setAttribute('aria-label', audio.muted ? 'Enable music and effects' : 'Mute music and effects');
 }
 
 $('startBtn').addEventListener('click', () => sendControl('start'));
@@ -284,10 +358,37 @@ $('muteBtn').addEventListener('click', async () => {
 });
 document.addEventListener('pointerdown', () => { audio.unlock(); }, {once: true});
 document.addEventListener('keydown', event => {
-  if (event.code !== 'Space' || ['INPUT', 'BUTTON'].includes(document.activeElement?.tagName)) return;
+  if (event.code !== 'Space' || ['INPUT', 'BUTTON', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
   event.preventDefault();
   if (mode === 'replay') $('replayPlayBtn').click();
   else if (['running', 'paused'].includes(lastLive?.status)) sendControl('pause');
+});
+
+async function applyRoster(body) {
+  const response = await fetch('/api/roster', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  participantsDirty = false;
+  participantSelection = new Set(data.active || []);
+  participantRosterKey = '';
+  $('participantStatus').textContent = `${data.active.length} entrants applied. Their clients received fresh tank assignments.`;
+  toast(`Match restarted with ${data.active.join(', ')}.`);
+  return data;
+}
+
+$('applyPlayersBtn').addEventListener('click', async () => {
+  const button = $('applyPlayersBtn'); button.disabled = true;
+  try { await applyRoster({active: [...participantSelection]}); }
+  catch (error) { $('participantStatus').textContent = `Participant update failed: ${error.message}`; }
+  finally { updateParticipantCount(); }
+});
+$('resetPlayersBtn').addEventListener('click', () => {
+  const names = (lastLive?.roster || []).map(player => player.name);
+  participantSelection = new Set(names.slice(0, 4));
+  participantsDirty = true;
+  participantRosterKey = '';
+  if (lastLive) renderParticipantGrid(lastLive);
+  $('participantStatus').textContent = 'First four selected locally. Press Apply players & restart to confirm.';
 });
 
 let strategyPlayers = {};
@@ -309,9 +410,10 @@ function renderPlayerTabs() {
     button.type = 'button'; button.className = 'player-tab'; button.textContent = name;
     button.dataset.player = name;
     button.setAttribute('aria-pressed', String(name === selectedPlayer));
-    button.addEventListener('click', () => { selectedPlayer = name; renderPlayerTabs(); renderStrategyEditor(); });
+    button.addEventListener('click', () => { selectedPlayer = name; renderPlayerTabs(); renderStrategyEditor(); if (lastLive) updatePlayerConnections(lastLive); });
     tabs.append(button);
   }
+  if (lastLive) updatePlayerConnections(lastLive);
 }
 
 function renderStrategyEditor() {
@@ -324,7 +426,8 @@ function renderStrategyEditor() {
   if (config.preset && [...$('strategyPreset').options].some(option => option.value === config.preset)) {
     $('strategyPreset').value = config.preset;
   }
-  $('strategyStatus').textContent = `${config.preset || 'Custom'} · Python decide(state) is active on this client.`;
+  const preset = strategyPresets.find(item => item.id === config.preset);
+  $('strategyStatus').textContent = `${preset?.label || config.preset || 'Custom'} · ${preset?.description || 'Custom Python decide(state) is active on this client.'}`;
 }
 
 async function loadStrategies() {
@@ -336,6 +439,7 @@ async function loadStrategies() {
     for (const preset of strategyPresets) {
       const option = document.createElement('option'); option.value = preset.id;
       option.textContent = preset.label;
+      option.title = preset.description;
       select.append(option);
     }
     if (!strategyPlayers[selectedPlayer]) selectedPlayer = Object.keys(strategyPlayers)[0] || '';
@@ -349,7 +453,7 @@ $('loadPresetBtn').addEventListener('click', () => {
   const preset = strategyPresets.find(item => item.id === $('strategyPreset').value);
   if (!preset) return;
   $('strategyCode').value = preset.code;
-  $('strategyStatus').textContent = `${preset.label} loaded into the editor. Save to apply it to the client.`;
+  $('strategyStatus').textContent = `${preset.label}: ${preset.description} Save to apply this source to the client.`;
 });
 
 $('saveStrategyBtn').addEventListener('click', async () => {
@@ -376,7 +480,7 @@ $('resetStrategyBtn').addEventListener('click', async () => {
   try {
     const data = await strategyRequest({player: selectedPlayer, reset: true});
     strategyPlayers = data.players; renderStrategyEditor();
-    $('strategyStatus').textContent = `${selectedPlayer} restored to the Hunter preset.`;
+    $('strategyStatus').textContent = `${selectedPlayer} restored to its distinctive slot preset: ${strategyPlayers[selectedPlayer].preset}.`;
   } catch (error) { $('strategyStatus').textContent = `Reset failed: ${error.message}`; }
 });
 
@@ -390,28 +494,86 @@ $('renamePlayerBtn').addEventListener('click', async () => {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
     selectedPlayer = name; strategyPlayers = data.players;
+    participantsDirty = false; participantRosterKey = '';
     renderPlayerTabs(); renderStrategyEditor();
     $('strategyStatus').textContent = `Renamed to ${name}; strategies and permanent history were transferred.`;
     toast(`Player renamed to ${name}.`);
   } catch (error) { $('strategyStatus').textContent = `Rename failed: ${error.message}`; }
 });
 
-let lastRankedFrame = 0;
-let rankingsData = {players: []};
+let rankingsData = {players: [], history: []};
+let settlementKey = '';
+
+function historyTime(stamp) {
+  const date = new Date(stamp);
+  return Number.isNaN(date.getTime()) ? 'Unknown time' : date.toLocaleString();
+}
+
+function renderSettlementHistory(snapshot) {
+  const names = snapshot.tanks.filter(tank => !tank.fortress).map(tank => tank.name);
+  const key = JSON.stringify([names, rankingsData.players.map(player => [player.name, player.matches, player.wins]), rankingsData.history[0]?.id]);
+  if (key === settlementKey) return;
+  settlementKey = key;
+  const records = $('settlementRecords'); records.replaceChildren();
+  for (const name of names) {
+    const player = rankingsData.players.find(item => item.name === name);
+    const item = document.createElement('div'); item.className = 'settlement-record';
+    const strong = document.createElement('strong'); strong.textContent = name;
+    const small = document.createElement('small');
+    small.textContent = player
+      ? `${player.matches} matches · ${Math.round(player.win_rate * 100)}% wins · ${player.wins}W / ${player.losses}L · ${player.kills} K`
+      : 'No settled matches yet';
+    item.append(strong, small); records.append(item);
+  }
+  const matches = $('matchHistory'); matches.replaceChildren();
+  const history = rankingsData.history || [];
+  if (!history.length) {
+    const item = document.createElement('li'); item.textContent = 'This is the first recorded settlement.'; matches.append(item);
+  }
+  for (const match of history.slice(0, 4)) {
+    const item = document.createElement('li');
+    const strong = document.createElement('strong'); strong.textContent = match.winner_name ? `${match.winner_name} won` : 'Draw';
+    const small = document.createElement('small');
+    small.textContent = `${historyTime(match.ended_at)} · ${match.reason} · ${match.frames} frames`;
+    item.title = (match.players || []).map(player => player.name).join(', ');
+    item.append(strong, small); matches.append(item);
+  }
+}
+
+function renderRankingsData() {
+  const body = $('rankingsBody'); body.replaceChildren();
+  for (const [index, player] of (rankingsData.players || []).entries()) {
+    const row = document.createElement('tr');
+    for (const value of [index + 1, player.name, player.matches,
+      `${Math.round(player.win_rate * 100)}%`, player.wins, player.losses, player.kills, player.deaths]) {
+      const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
+    }
+    body.append(row);
+  }
+  const historyBody = $('historyBody'); historyBody.replaceChildren();
+  if (!rankingsData.history?.length) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td'); cell.colSpan = 6; cell.textContent = 'No completed matches have been archived yet.'; row.append(cell); historyBody.append(row);
+  }
+  for (const match of rankingsData.history || []) {
+    const row = document.createElement('tr');
+    const players = match.players || [];
+    const values = [historyTime(match.ended_at), match.winner_name || 'Draw', match.reason,
+      `${players.length}: ${players.map(player => player.name).join(', ')}`, match.frames, `${Number(match.duration_seconds).toFixed(1)}s`];
+    for (const value of values) { const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell); }
+    historyBody.append(row);
+  }
+  settlementKey = '';
+  if (lastLive?.status === 'ended') renderSettlementHistory(lastLive);
+}
+
 async function loadRankings() {
   try {
-    const response = await fetch('/api/rankings');
+    const response = await fetch('/api/rankings', {cache: 'no-store'});
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     rankingsData = await response.json();
-    const body = $('rankingsBody'); body.replaceChildren();
-    for (const [index, player] of rankingsData.players.entries()) {
-      const row = document.createElement('tr');
-      for (const value of [index + 1, player.name, player.matches,
-        `${Math.round(player.win_rate * 100)}%`, player.wins, player.losses, player.kills, player.deaths]) {
-        const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
-      }
-      body.append(row);
-    }
+    if (!Array.isArray(rankingsData.history)) rankingsData.history = [];
+    renderRankingsData();
   } catch (error) { $('settingsStatus').textContent = `Rankings load failed: ${error.message}`; }
 }
 
@@ -420,7 +582,7 @@ const parameterFields = {
   matchSeconds: 'match_seconds', tickMs: 'tick_ms', maxHp: 'max_hp',
   tankSpeed: 'tank_speed', bulletSpeed: 'bullet_speed', bulletCooldown: 'bullet_cooldown',
   bulletDamage: 'bullet_damage', ammoLimit: 'ammo_limit', wallDamageRate: 'wall_damage_rate',
-  wallDamageRange: 'wall_damage_range',
+  wallDamageRange: 'wall_damage_range', fortressHp: 'fortress_hp', fortressCooldown: 'fortress_cooldown',
 };
 
 function renderMatchSettings() {
@@ -428,7 +590,9 @@ function renderMatchSettings() {
     if (matchSettings[key] !== undefined) $(id).value = matchSettings[key];
   }
   $('ammoInfinite').checked = Boolean(matchSettings.ammo_infinite);
+  $('fortressEnabled').checked = Boolean(matchSettings.fortress_enabled);
   $('ammoLimit').disabled = Boolean(matchSettings.ammo_infinite);
+  $('engineRate').textContent = `${Math.round(1000 / (matchSettings.tick_ms || 50))} TPS`;
 }
 
 async function loadMatchSettings() {
@@ -450,7 +614,7 @@ async function applyMatchSettings(body) {
 $('ammoInfinite').addEventListener('change', () => { $('ammoLimit').disabled = $('ammoInfinite').checked; });
 $('saveSettingsBtn').addEventListener('click', async () => {
   const button = $('saveSettingsBtn'); button.disabled = true;
-  const body = {ammo_infinite: $('ammoInfinite').checked};
+  const body = {ammo_infinite: $('ammoInfinite').checked, fortress_enabled: $('fortressEnabled').checked};
   for (const [id, key] of Object.entries(parameterFields)) body[key] = Number($(id).value);
   try { await applyMatchSettings(body); toast('Match parameters updated.'); }
   catch (error) { $('settingsStatus').textContent = `Apply failed: ${error.message}`; }
@@ -465,15 +629,22 @@ window.__arenaProbe = () => ({
   ready: Boolean(window.__ARENA_READY__), connected, mode,
   status: (replayData ? replayData.snapshots[replayIndex] : lastLive)?.status,
   frame: (replayData ? replayData.snapshots[replayIndex] : lastLive)?.frame_id,
-  muted: audio.muted, replayIndex, replayPlaying,
+  muted: audio.muted, musicPlaying: audio.isMusicPlaying(), musicStep: audio.step,
+  replayIndex, replayPlaying,
   tankCount: lastLive?.tanks.length || 0,
   effectCount: renderer.effects.length,
   selectedPlayer, strategy: selectedPlayer ? strategyPlayers[selectedPlayer] : null,
-  connectedClients: lastLive?.tanks.filter(tank => tank.connected).length || 0,
+  presetCount: strategyPresets.length,
+  roster: lastLive?.roster || [],
+  activePlayers: lastLive?.active_players || [],
+  participantSelection: [...participantSelection],
+  connectedClients: lastLive?.roster.filter(player => player.connected).length || 0,
+  activeConnected: lastLive?.roster.filter(player => player.active && player.connected).length || 0,
+  restartIn: lastLive?.restart_in,
   positions: lastLive ? Object.fromEntries(lastLive.tanks.map(tank => [tank.name, [tank.x, tank.y]])) : {},
-  settings: matchSettings,
-  rankingCount: rankingsData.players.length,
-  rankings: rankingsData.players,
+  tanks: lastLive?.tanks || [], walls: lastLive?.walls || [], settings: matchSettings,
+  rankingCount: rankingsData.players.length, rankings: rankingsData.players,
+  history: rankingsData.history || [],
 });
 
 function frame(now) {

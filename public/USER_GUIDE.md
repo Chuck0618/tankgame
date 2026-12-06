@@ -1,6 +1,6 @@
 # Tank Arena User and Integration Guide
 
-This manual describes the current code-only Tank Arena project: preset files, player Python code, control-panel parameters, HTTP APIs, WebSocket messages, permanent rankings, replay data, and server operation.
+This manual describes the current code-only Tank Arena project: eight hosted Python clients, selectable 2–8 player matches, fifteen preset files, randomized non-overlapping maps, the optional non-player central fortress, control-panel parameters, HTTP APIs, WebSocket messages, permanent rankings, recent settlement history, replay data, continuous background music, automatic restart, and server operation.
 
 The public deployment used while writing this guide is `https://huchq.cn:10004`. On the Jingdong server, the project is `/home/jingdong/apps/tank`.
 
@@ -13,14 +13,15 @@ Important paths:
 ```text
 arena/                    C++ engine, HTTP/WebSocket server, presets, and permanent statistics
 clients/mock.py           Independent Python client and code executor
-clients/launch.py         Four-process launcher with roster loading
-presets/                  Six complete, editable Python strategy files
+clients/launch.py         Eight-process launcher with roster loading
+presets/                  Fifteen complete, editable Python strategy files
 public/                   Viewer, spectator page, styles, renderer, and this manual
 config/strategies.json    Current player code, preset IDs, and enabled/fire switches
 config/match.json         Persisted simulation parameters
-config/roster.json        Current four player names
+config/roster.json        Eight hosted names plus the active 2–8 player entry list
 replays/                  Full replay JSON files
 data/stats.json           Permanent rankings, outside the public mount
+data/history.json         Thirty most recent structured settlements
 third_party/              Vendored C++ dependencies and licenses
 tests/                    C++, Python, integration, and browser tests
 ```
@@ -39,8 +40,17 @@ Each preset is a real `.py` file under `presets/` in the project root. The C++ s
 | `presets/orbit.py` | `orbit` | Orbit Sniper: move along the target's tangent while firing |
 | `presets/random.py` | `random` | Random Explorer: change direction periodically while targeting enemies |
 | `presets/sentinel.py` | `sentinel` | Sentinel: hold position and fire at the nearest living enemy |
+| `presets/ambusher.py` | `ambusher` | Patient Ambusher: wait for a close opening, then commit |
+| `presets/flanker.py` | `flanker` | Alternating Flanker: approach through changing diagonal flanks |
+| `presets/wallflower.py` | `wallflower` | Perimeter Patrol: circle a safe inner perimeter while firing |
+| `presets/brawler.py` | `brawler` | Weakness Brawler: focus the lowest-HP ordinary player |
+| `presets/sniper.py` | `sniper` | Long-range Sniper: maintain a 280–430px firing band |
+| `presets/evader.py` | `evader` | Survival Evader: dodge predicted bullet paths and escape walls |
+| `presets/berserker.py` | `berserker` | Wounded Berserker: zigzag while healthy and charge when injured |
+| `presets/quartermaster.py` | `quartermaster` | Ammo Quartermaster: conserve finite rounds and disengage at low ammo |
+| `presets/avenger.py` | `avenger` | Kill-leader Avenger: hunt the current kill leader |
 
-The files share readable helper functions for selecting living enemies, finding the nearest target, movement direction, bullet evasion, and constructing legal actions. You can edit them directly, copy them to a new file, or load them through the control panel and edit the code there.
+Every file is self-contained and exports `decide(state)`. The eight default slots use Hunter, Dodger, Hit and Run, Orbit, Random, Sentinel, Ambusher, and Flanker respectively. You can edit the files directly, copy them, or load them through the control panel and edit the code there.
 
 The server returns the file contents in `GET /api/strategies`, under the `presets` array. Each preset object contains `id`, `label`, `description`, and the complete `code` string.
 
@@ -64,13 +74,15 @@ make all
 PYTHON=.venv/bin/python bash run.sh
 ```
 
-Open `http://127.0.0.1:8000/`. The four clients connect automatically. The game initially remains in the preparation phase. Verify the connection roster and press **Start**.
+Open `http://127.0.0.1:8000/`. Eight independent clients connect automatically; the first four are the default actual entrants. There is no preparation phase. A match starts automatically when every selected entrant is online, and a completed match starts again after ten seconds.
 
-To start automatically when all four clients are connected:
+Automatic start is the default. To require a manual **Start now** command after clients connect, use:
 
 ```bash
-TANK_AUTO_START=1 PYTHON=.venv/bin/python bash run.sh
+TANK_AUTO_START=0 PYTHON=.venv/bin/python bash run.sh
 ```
+
+The ten-second settlement interval still applies. If a selected client is offline when that interval expires, the fresh match waits and starts when the entry list is ready.
 
 For background operation:
 
@@ -83,26 +95,38 @@ bash stop.sh
 
 ```bash
 cd /home/jingdong/apps/tank
-bash start.sh          # start the C++ server and four Python clients
+bash start.sh          # start the C++ server and eight Python clients
 bash stop.sh           # stop the launcher, server, and AI children
 make all               # rebuild the C++ server
 make test              # run integration tests
 ```
 
-On the Jingdong copy, Python wheels are extracted into `.runtime/`; `run.sh` adds this directory to `PYTHONPATH`. Do not upload `.runtime/`, `build/`, `logs/`, replay files, or `data/stats.json` as source code.
+On the Jingdong copy, Python wheels are extracted into `.runtime/`; `run.sh` adds this directory to `PYTHONPATH`. Do not upload `.runtime/`, `build/`, `logs/`, replay files, or generated `data/` records as source code. During deployment, preserve the existing `data/stats.json` and `data/history.json` so rankings and settlement history survive.
 
 ## 4. Using the control panel
 
-### Preparation and connection status
+### Client connection overview
 
-Before a match, the page shows:
+The former marketing headline is replaced by a live **Player server status** area. It always shows:
 
-- Total connected clients and total roster size;
-- Each player's `CONNECTED` or `WAITING` state;
-- `ONLINE` or `OFFLINE` beside each competitor;
-- Online indicators on player tabs.
+- Total connected carriers out of eight and the number of actual entrants;
+- Every player's tank ID when active, or `STANDBY` when not entered;
+- `ONLINE` or `OFFLINE` for each client, independently of active status;
+- Online and entered indicators on all eight player-code tabs.
 
-Spawn positions are generated by the C++ engine on every new match. They avoid walls and use at least 90px of initial separation when space permits. Positions are included in snapshots and replays.
+Standby clients still receive strategy updates and fresh `WELCOME` assignments, but receive no tank state and cannot submit actions. The fortress is not included in any client or player count.
+
+### Selecting the actual participants
+
+Under **Match entry**, select any 2–8 of the eight hosted players and click **Apply players & restart**. This immediately creates a fresh map and match with exactly those entrants. All eight Python processes remain connected; unselected players become standby carriers and retain their code, names, and permanent records. **Select first four** edits the local selection only; confirm with the apply button.
+
+### Automatic start, restart, and music
+
+No preparation click is required in the default configuration. After settlement, the overlay displays a ten-second countdown, career records for the current entrants, and up to four recent settlements. **Restart now** skips the remaining delay. A manual **Restart** uses the same active entry list and creates a new map.
+
+The **Audio** button controls both event effects and a continuous synthesized 104 BPM background-music loop. Browsers require a user gesture before audio can start; the first pointer interaction unlocks it. The mute choice persists in browser `localStorage`.
+
+The C++ engine generates a new rectangular-wall map and new spawn positions on every reset. Wall rectangles have a ten-pixel generation gap and cannot overlap. Spawns avoid walls and use at least 90px of initial separation when space permits. When the fortress is enabled, wall generation and spawn selection preserve a central safety area. Map geometry and positions are included in snapshots and replays.
 
 ### Editing a player
 
@@ -112,7 +136,7 @@ Spawn positions are generated by the C++ engine on every new match. They avoid w
 4. Edit the complete Python source in the textarea.
 5. Optionally disable **Autopilot enabled** or **Allow firing**.
 6. Click **Save and apply**.
-7. Use **Restore Hunter preset** to reset that player.
+7. Use **Restore slot preset** to restore that player's distinctive default preset.
 
 The selected client receives a `STRATEGY_CONFIG` message immediately after a successful save. Its code is compiled once per source revision and cached. A syntax or runtime error produces a client log message and a safe fallback; it does not stop the C++ engine or other clients.
 
@@ -137,8 +161,19 @@ The parameter panel applies changes to the current C++ engine and writes `config
 | Unlimited ammo | `ammo_infinite` | false | boolean | Never decrement ammunition; display `∞` |
 | Wall damage / second | `wall_damage_rate` | 5 | 0–100 | HP lost per second near a wall or map boundary |
 | Wall damage range | `wall_damage_range` | 20 | 0–150 | Proximity distance that activates wall damage, even when stationary |
+| Central fortress | `fortress_enabled` | false | boolean | Immediately adds or removes the engine-controlled `FORT` unit |
+| Fortress HP | `fortress_hp` | 10000 | 100–100000 | Independent fortress health; not clamped to ordinary maximum HP |
+| Fortress burst cooldown | `fortress_cooldown` | 0.28 | 0.05–5 | Seconds between three-round fortress spreads |
 
 A tank does not need to move into a wall to take damage. Being inside the configured proximity range is enough.
+
+### Random maps and central fortress
+
+Every reset generates a fresh set of non-overlapping rectangular walls and new safe spawn positions. With the fortress enabled, map generation leaves a central safety area. The fortress appears at the map center as tank ID `FORT`, uses its configured high HP, has unlimited ammunition, and is marked `fortress: true`. It is an arena hazard, not a ninth AI client or player, and never appears in the eight-client connection overview.
+
+During play, each ordinary tank accumulates `idle_seconds` whenever its actual displacement in a tick is below 0.5px. The fortress targets the living player with the largest accumulated value, so stationary and very low-movement tanks are preferred. Each burst fires three rounds at `-0.13`, `0`, and `+0.13` radians around the target bearing. Fortress bullets have `ignore_walls: true` and cross interior walls, but are removed when they leave the map. Ordinary player bullets still collide with walls normally.
+
+The fortress does not enter permanent rankings, recent player lists, the living-player count, or the elimination condition. If it destroys every ordinary player, the match is a draw: the fortress cannot win. When an ordinary winner survives, the control page displays a tank model using the authoritative winner's ID, color, and name; this animation does not calculate the result.
 
 ## 5. Python strategy format
 
@@ -193,10 +228,12 @@ Every state contains `frame_id`, `time_left`, `map_width`, `map_height`, `me`, `
 | `last_action`, `last_fire` | Previous settled movement and fire state |
 | `ammo`, `ammo_infinite` | Remaining ammunition or `null` for unlimited |
 | `wall_touching` | Whether the wall-proximity damage range is active |
+| `fortress` | Whether this is the engine-controlled central fortress |
+| `idle_seconds` | Continuous time with actual displacement below 0.5px per tick |
 
-Enemy entries additionally include `distance`, calculated by the engine from the current player to that enemy. Only living enemies are included in `enemies`.
+Enemy entries additionally include `distance`, calculated by the engine from the current player to that enemy. Only living enemies are included in `enemies`, including the fortress when it is enabled.
 
-Bullets contain `id`, `x`, `y`, `vx`, `vy`, and `owner_id`. Walls are rectangles with `x`, `y`, `w`, and `h`.
+Bullets contain `id`, `x`, `y`, `vx`, `vy`, `owner_id`, and `ignore_walls`. The last field is true for fortress rounds, which cross interior walls. Walls are rectangles with `x`, `y`, `w`, and `h`, randomized on every reset.
 
 ### Safe custom example
 
@@ -224,7 +261,7 @@ All API examples below are relative to the server origin. Public equivalents sta
 
 ### `GET /api/health`
 
-Returns service status, protocol version, frame, match status, connected AI count, and viewer count.
+Returns service status, protocol version, frame, match status, hosted/connected AI counts, active entrant counts, restart countdown, and viewer count.
 
 ```json
 {
@@ -232,8 +269,11 @@ Returns service status, protocol version, frame, match status, connected AI coun
   "service": "tank-arena",
   "protocol": "tank-arena-v1",
   "frame_id": 1,
-  "match_status": "preparing",
-  "connected_ai": 4,
+  "match_status": "running",
+  "connected_ai": 8,
+  "active_ai": 4,
+  "active_connected": 4,
+  "restart_in": null,
   "viewers": 0
 }
 ```
@@ -264,7 +304,10 @@ Changes one or more parameters. Omitted fields keep their current values.
   "ammo_limit": 40,
   "ammo_infinite": false,
   "wall_damage_rate": 6,
-  "wall_damage_range": 24
+  "wall_damage_range": 24,
+  "fortress_enabled": true,
+  "fortress_hp": 10000,
+  "fortress_cooldown": 0.28
 }
 ```
 
@@ -296,13 +339,31 @@ Save a player's Python strategy:
 }
 ```
 
-Restore the Hunter preset:
+Restore the slot's default preset (Hunter for GPT, Dodger for Claude, and so on):
 
 ```json
 {"player":"GPT","reset":true}
 ```
 
 The server rejects unknown players, unknown presets, invalid booleans, and code larger than 20000 bytes. A valid save is persisted and immediately sent to the current client. The response contains `ok`, the full `players` object, and `presets`.
+
+### `GET /api/roster`
+
+Returns all eight hosted players and the active entry list. Each item in `players` contains `name`, `active`, `connected`, `tank_id` (or `null` on standby), and `preset`. The response also contains `names`, `active`, `server_slots`, `active_connected`, `auto_restart_seconds`, and `restart_in`.
+
+### `POST /api/roster`
+
+Select the exact participants and restart with a fresh map:
+
+```json
+{"active":["GPT","Qwen","Kimi"]}
+```
+
+Names must be unique members of the hosted roster, and the list must contain 2–8 entries. Invalid selections return HTTP 400 without changing the current match. A valid response includes the complete roster and `ok: true`; all connected clients receive fresh active or standby `WELCOME` assignments. Restore the first four with:
+
+```json
+{"reset":true}
+```
 
 ### `POST /api/players/rename`
 
@@ -330,9 +391,22 @@ Returns permanent, name-keyed statistics sorted by win rate, wins, kills, and na
       "kills": 7,
       "deaths": 2
     }
+  ],
+  "history": [
+    {
+      "id": 1796534428568,
+      "ended_at": 1796534428568,
+      "winner_name": "GPT",
+      "reason": "elimination",
+      "frames": 110,
+      "duration_seconds": 5.45,
+      "players": [{"name":"GPT","kills":1,"deaths":0,"hp":37,"alive":true}]
+    }
   ]
 }
 ```
+
+`history` is newest-first and capped at 30 matches. `ended_at` is Unix time in milliseconds. A draw has `winner_name: null`. The player details contain only real entrants, never the fortress. These records power both the settlement overlay and the **Recent match history** table.
 
 ### `GET /api/replays/latest`
 
@@ -367,10 +441,13 @@ The name must match a current roster entry. A successful response is `WELCOME`:
   "type": "WELCOME",
   "protocol": "tank-arena-v1",
   "tank_id": "T1",
+  "active": true,
   "ai_name": "GPT",
   "strategy": {}
 }
 ```
+
+For a standby carrier, `tank_id` is `null` and `active` is `false`. Entry-list changes send a new `WELCOME` to every hosted client. Only active clients receive state updates and may return actions.
 
 ### State delivery: `STATE_UPDATE`
 
@@ -416,11 +493,11 @@ The client compiles and caches the code by its SHA-256 source digest. The same c
 {"type":"CONTROL","command":"start"}
 ```
 
-Commands are `start`, `pause`, and `restart`. `pause` toggles pause and resume. `restart` resets the map, randomizes safe spawn positions, and preserves the current roster and strategy configuration.
+Commands are `start`, `pause`, and `restart`. `start` is accepted only when all selected entrants are connected. `pause` toggles pause and resume. `restart` resets the map, randomizes safe spawn positions, and preserves the active entry list and all strategy configurations. Settlement automatically schedules the same reset after ten seconds.
 
 ### Spectator snapshots: `GAME_SNAPSHOT`
 
-A snapshot contains `frame_id`, `time_left`, `status`, map dimensions, walls, all tanks, all bullets, events, and the final result when ended. It is the viewer's only authoritative match input.
+A snapshot contains `frame_id`, `time_left`, `status`, map dimensions, walls, active tanks, all bullets, events, and the final result when ended. Server-enriched viewer snapshots also contain the eight-entry `roster`, `active_players`, `server_slots`, `auto_restart_seconds: 10`, and nullable `restart_in`. Status is `waiting`, `running`, `paused`, or `ended`; there is no `preparing` status. The snapshot is the viewer's only authoritative match input.
 
 ### Engine flow and backpressure
 
@@ -428,7 +505,7 @@ The engine never waits for an AI response. It sends state, accepts asynchronous 
 
 ## 8. Permanent rankings and renaming
 
-`data/stats.json` is written after each completed match and loaded at process startup. Records are keyed by **player name**, not by client process, WebSocket connection, or tank ID.
+`data/stats.json` is written after each completed match and loaded at process startup. Records are keyed by **player name**, not by client process, WebSocket connection, or tank ID. `data/history.json` separately stores the newest 30 structured settlements, including winner, reason, frame count, duration, and each entrant's final HP, kills, deaths, and survival state.
 
 Each entry includes:
 
@@ -437,9 +514,9 @@ Each entry includes:
 - `win_rate`: wins divided by matches;
 - `kills` and `deaths`: cumulative current-match counters.
 
-Renaming transfers the record to the new name. The API refuses to merge a name with a different existing history. Clearing the file while the server is running does not clear its in-memory table; restart the service if deliberately resetting the permanent record, and back up the file first.
+Renaming transfers the record and historical participant names to the new name. The API refuses to merge a name with a different existing history. Clearing either file while the server is running does not clear its in-memory data; restart the service if deliberately resetting the permanent record, and back up both files first.
 
-The spectator page exposes the current match only. Permanent rankings are shown in the control room's **Multi-match rankings** section.
+The spectator page exposes the current match only. Permanent rankings are shown in the control room's **Multi-match rankings** section. The engine-controlled Central Fortress is deliberately excluded from these records.
 
 ## 9. Replay files
 
@@ -460,7 +537,7 @@ The replay format contains:
 | `result` | Winner and settlement reason |
 | `snapshots` | Authoritative frames after physical settlement |
 
-The viewer's replay button fetches `/api/replays/latest`, then supports play, pause, seeking, and exit. Replay frames include positions, health, ammunition, wall-contact state, events, and the result.
+The viewer's replay button fetches `/api/replays/latest`, then supports play, pause, seeking, and exit. Replay frames include the randomized walls, positions, health, ammunition, wall-contact state, fortress identity, inactivity timers, wall-penetration flags, events, and the result. The replay `config` object includes all three fortress settings.
 
 ## 10. Spectator entry
 
@@ -493,15 +570,15 @@ To test a public deployment:
 ARENA_URL=https://huchq.cn:10004 python3 tests/browser.py
 ```
 
-The tests cover C++ physics, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, Python code execution, preset delivery, player renaming, permanent rankings, replay export, match controls, spectator read-only behavior, and mobile layout.
+The tests cover C++ physics, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous music advancement and mute, replay export, match controls, spectator read-only behavior, and mobile overflow.
 
 ## 12. Troubleshooting
 
-### `unknown font family`
+### Background music does not start
 
-Use the current release. Font stacks refer only to concrete bundled families. Use the build scripts rather than an editor or viewer that overrides font lookup.
+Browsers block Web Audio until a user gesture. Click or tap anywhere once, then check **Audio on**. If the button shows **Audio off**, click it to enable both the continuous music loop and effects. Headless tests additionally verify that the audio-clock sequencer advances.
 
-### A client is shown as `WAITING` or `OFFLINE`
+### A client is shown as `OFFLINE`
 
 Check the process and roster name:
 
@@ -525,14 +602,18 @@ That is intentional. `wall_damage_range` controls proximity damage, and the dama
 
 Complete a match first. `/api/replays/latest` returns HTTP 404 until a replay has been written.
 
-### Rankings appear unchanged after a match
+### Rankings or history appear unchanged after a match
 
-Check `data/stats.json`, service logs, and whether the match actually reached `ended`. The rankings are written at settlement, not at every frame. Restarting the process loads the same file and does not reset records.
+Check `data/stats.json`, `data/history.json`, service logs, and whether the match actually reached `ended`. Records are written at settlement, not at every frame. The overlay refreshes when a new settlement arrives. Restarting the process loads the same files and does not reset records.
+
+### A standby client does not move
+
+This is intentional. Only names in `config/roster.json`'s `active` array receive tank assignments and state updates. Select the player under **Match entry** and apply the new entry list.
 
 ## 13. Security and operational notes
 
 - Run only trusted Python strategy code. The current client-side code executor is not a security sandbox for hostile code.
-- Keep `data/stats.json`, logs, private configuration, and credentials out of public Git repositories.
+- Keep `data/stats.json`, `data/history.json`, logs, private configuration, and credentials out of public Git repositories.
 - Do not expose the internal C++ listener on a public interface unless that is intentional. The supplied deployment uses Caddy HTTPS on 10004 and an internal port 8000.
 - Preserve a wired management path when changing network or firewall configuration.
-- Back up `config/`, `data/stats.json`, and replay files before migration or a deliberate reset.
+- Back up `config/`, both files under `data/`, and replay files before migration or a deliberate reset.

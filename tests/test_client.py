@@ -28,10 +28,20 @@ class ClientCodeTests(unittest.TestCase):
         self.assertFalse(result["fire"])
 
     def test_all_preset_files_execute(self):
-        for path in sorted(Path('presets').glob('*.py')):
+        paths = sorted(Path('presets').glob('*.py'))
+        self.assertEqual(len(paths), 15)
+        for path in paths:
             with self.subTest(preset=path.name):
-                result = run_strategy(state(), {"code": path.read_text(), "enabled": True, "fire": True})
+                source = path.read_text()
+                result = run_strategy(state(), {"code": source, "enabled": True, "fire": True})
                 self.assertIn(result.get("move"), {"N", "NE", "E", "SE", "S", "SW", "W", "NW", "STAY"})
+                self.assertEqual(result.get("target_id"), "T2")
+                empty = state(); empty["enemies"] = []
+                safe = run_strategy(empty, {"code": source, "enabled": True, "fire": True})
+                self.assertEqual(safe, {"move": "STAY", "fire": False, "target_id": None})
+                dead = state(); dead["me"]["alive"] = False
+                safe = run_strategy(dead, {"code": source, "enabled": True, "fire": True})
+                self.assertFalse(safe["fire"])
 
     def test_disabled_autopilot_uses_fallback(self):
         source = '''def decide(state):

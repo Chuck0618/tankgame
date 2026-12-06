@@ -13,6 +13,15 @@ const PresetInfo INFO[] = {
     {"orbit", "Orbit Sniper", "Circle the nearest target while maintaining fire."},
     {"random", "Random Explorer", "Change direction periodically while targeting enemies."},
     {"sentinel", "Sentinel", "Hold the spawn position and fire at the nearest enemy."},
+    {"ambusher", "Patient Ambusher", "Wait motionless for a close opening, then commit to the attack."},
+    {"flanker", "Alternating Flanker", "Approach on changing diagonal flanks rather than a straight line."},
+    {"wallflower", "Perimeter Patrol", "Circle a safe inner perimeter while firing across the arena."},
+    {"brawler", "Weakness Brawler", "Focus the lowest-HP player and stay at close range."},
+    {"sniper", "Long-range Sniper", "Hold a 280–430 pixel firing band and retreat from rushes."},
+    {"evader", "Survival Evader", "Dodge predicted bullet paths and escape the wall-damage band."},
+    {"berserker", "Wounded Berserker", "Zigzag while healthy and charge directly when badly injured."},
+    {"quartermaster", "Ammo Quartermaster", "Conserve finite rounds, fire only at useful range, and disengage at low ammo."},
+    {"avenger", "Kill-leader Avenger", "Prioritize the player with the most kills, then hold dueling range."},
 };
 
 std::string read_preset(const std::string &id) {

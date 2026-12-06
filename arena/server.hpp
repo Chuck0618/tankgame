@@ -4,6 +4,7 @@
 #include <asio.hpp>
 #include <websocketpp/config/asio_no_tls.hpp>
 #include <websocketpp/server.hpp>
+#include <chrono>
 #include <map>
 #include <set>
 
@@ -32,6 +33,10 @@ private:
     json strategies;
     PersistentStats rankings;
     bool replay_saved = false;
+    std::vector<std::string> roster_names;
+    bool restart_pending = false;
+    std::chrono::steady_clock::time_point restart_at;
+    static constexpr double auto_restart_seconds = 10.0;
 
     void schedule_tick();
     void tick();
@@ -56,5 +61,12 @@ private:
     void load_roster();
     void save_roster() const;
     bool rename_player(const json &body, std::string &error);
+    bool update_roster(const json &body, std::string &error);
+    json roster_payload() const;
+    json viewer_snapshot() const;
+    void reset_match();
+    void sync_ai_registrations();
+    bool selected_clients_ready() const;
+    int active_connected() const;
 };
 }

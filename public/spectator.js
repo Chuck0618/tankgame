@@ -10,10 +10,10 @@ function render(snapshot) {
   renderer.setSnapshot(snapshot);
   $('timeLeft').textContent = snapshot.time_left.toFixed(1);
   $('frameId').textContent = snapshot.frame_id;
-  $('aliveCount').textContent = `${snapshot.tanks.filter(tank => tank.alive).length} alive`;
+  $('aliveCount').textContent = `${snapshot.tanks.filter(tank => tank.alive && !tank.fortress).length} players alive`;
   $('matchStatus').textContent = snapshot.status === 'ended'
-    ? `Match complete · ${snapshot.result?.winner_name || 'no winner'} wins`
-    : snapshot.status === 'preparing' ? 'Preparation · waiting for the match to start'
+    ? `Match complete · ${snapshot.result?.winner_name ? snapshot.result.winner_name + ' wins' : 'draw'} · next match in ${Number(snapshot.restart_in ?? 10).toFixed(1)}s`
+    : snapshot.status === 'waiting' ? 'Waiting for selected clients · automatic start'
     : snapshot.status === 'paused' ? 'Match paused' : 'Live match';
   const standings = $('standings'); standings.replaceChildren();
   for (const tank of [...snapshot.tanks].sort((a, b) => Number(b.alive) - Number(a.alive) || b.kills - a.kills || b.hp - a.hp)) {
@@ -21,7 +21,7 @@ function render(snapshot) {
     const name = document.createElement('div'); name.className = 'tank-name';
     const copy = document.createElement('div');
     const strong = document.createElement('strong'); strong.textContent = tank.name;
-    const small = document.createElement('small'); small.textContent = tank.alive ? `${tank.id} · ${tank.connected ? 'ONLINE' : 'OFFLINE'}` : 'DESTROYED';
+    const small = document.createElement('small'); small.textContent = !tank.alive ? 'DESTROYED' : tank.fortress ? 'ARENA HAZARD · NOT A PLAYER' : `${tank.id} · ${tank.connected ? 'ONLINE' : 'OFFLINE'}`;
     copy.append(strong, small); name.append(copy);
     const kills = document.createElement('span'); kills.textContent = tank.kills;
     const hp = document.createElement('span'); hp.textContent = tank.hp;

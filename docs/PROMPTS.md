@@ -32,10 +32,10 @@ Coordinate system and state:
 - Origin is the upper-left. X increases rightward; Y increases downward.
 - Map size: state["map_width"], state["map_height"].
 - state["frame_id"] is an integer. state["time_left"] is in seconds.
-- state["me"] contains id, name, x, y, hp, max_hp, angle, alive, cooldown_ready, kills, deaths, last_action, and last_fire.
-- state["enemies"] is a list with those tank fields plus alive and distance. distance is the Euclidean distance from me; do not recompute it.
-- state["bullets"] contains id, x, y, vx, vy, owner_id. vx/vy are pixels per second. Use relative position and velocity to estimate closest approach when dodging.
-- state["walls"] contains rectangles with x, y, w, h. The server handles collision and wall sliding; your strategy may still avoid visible walls.
+- state["me"] contains id, name, x, y, hp, max_hp, angle, alive, cooldown_ready, kills, deaths, last_action, last_fire, ammo, ammo_infinite, wall_touching, fortress, and idle_seconds.
+- state["enemies"] is a list with those tank fields plus alive and distance. distance is the Euclidean distance from me; do not recompute it. An enemy with fortress=true is the optional engine-controlled central fortress, with high HP and unlimited ammunition.
+- state["bullets"] contains id, x, y, vx, vy, owner_id, and ignore_walls. vx/vy are pixels per second. Use relative position and velocity to estimate closest approach when dodging. A fortress bullet with ignore_walls=true can cross interior walls.
+- state["walls"] contains non-overlapping rectangles with x, y, w, h. Walls are randomized on every reset. The server handles collision and wall sliding; your strategy may still avoid visible walls.
 - Directions: N=(0,-1), NE=(1,-1), E=(1,0), SE=(1,1), S=(0,1), SW=(-1,1), W=(-1,0), NW=(-1,-1), STAY=(0,0). Diagonal speed is normalized by the engine.
 
 Write a robust strategy that selects a living target, moves intentionally, attempts to dodge bullets whose closest approach is near me, and fires only when legal. Prefer clear, testable code over a long or clever implementation. Return only the complete Python file.

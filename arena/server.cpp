@@ -1,6 +1,8 @@
 #include "server.hpp"
 #include "presets.hpp"
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -65,11 +67,22 @@ ArenaServer::ArenaServer(Engine engine_, std::string public_root_, bool auto_sta
     load_roster();
     load_strategies();
     load_match_settings();
+    // Match settings can enable the fortress, whose center clearance must be
+    // part of map generation rather than an after-the-fact placement.
+    reset_match();
 }
 
-json ArenaServer::default_strategy(const std::string &) const {
-    return {{"enabled", true}, {"fire", true}, {"preset", "hunter"},
-            {"code", preset_code("hunter")}};
+json ArenaServer::default_strategy(const std::string &name) const {
+    static const std::vector<std::string> slot_presets = {
+        "hunter", "dodger", "hit-and-run", "orbit",
+        "random", "sentinel", "ambusher", "flanker",
+    };
+    auto position = std::find(roster_names.begin(), roster_names.end(), name);
+    const size_t index = position == roster_names.end() ? 0 :
+                         static_cast<size_t>(std::distance(roster_names.begin(), position));
+    const std::string preset = slot_presets[index % slot_presets.size()];
+    return {{"enabled", true}, {"fire", true}, {"preset", preset},
+            {"code", preset_code(preset)}};
 }
 
 json ArenaServer::strategy_payload() const {
@@ -78,10 +91,10 @@ json ArenaServer::strategy_payload() const {
 
 void ArenaServer::load_strategies() {
     strategies = json::object();
-    for (const auto &name : engine.names) strategies[name] = default_strategy(name);
+    for (const auto &name : roster_names) strategies[name] = default_strategy(name);
     auto stored = read_json_file("config/strategies.json");
     if (!stored.is_object() || !stored.contains("players") || !stored["players"].is_object()) return;
-    for (const auto &name : engine.names) {
+    for (const auto &name : roster_names) {
         if (!stored["players"].contains(name)) continue;
         json incoming = stored["players"][name];
         // Older tree-only configurations fall back to the Hunter code preset.
@@ -109,7 +122,7 @@ bool ArenaServer::update_strategy(const json &body, std::string &error) {
         error = "player is required"; return false;
     }
     const std::string name = body["player"];
-    if (std::find(engine.names.begin(), engine.names.end(), name) == engine.names.end()) {
+    if (std::find(roster_names.begin(), roster_names.end(), name) == roster_names.end()) {
         error = "Unknown player"; return false;
     }
     if (body.value("reset", false)) {
@@ -131,6 +144,8 @@ json ArenaServer::match_settings() const {
         {"bullet_damage", engine.config.bullet_damage}, {"ammo_limit", engine.config.ammo_limit},
         {"ammo_infinite", engine.config.ammo_infinite}, {"wall_damage_rate", engine.config.wall_damage_rate},
         {"wall_damage_range", engine.config.wall_damage_range},
+        {"fortress_enabled", engine.config.fortress_enabled}, {"fortress_hp", engine.config.fortress_hp},
+        {"fortress_cooldown", engine.config.fortress_cooldown},
     };
 }
 
@@ -168,14 +183,26 @@ bool ArenaServer::update_match_settings(const json &body, std::string &error) {
         !integer("bullet_damage", 1, 100, next.bullet_damage) ||
         !integer("ammo_limit", 0, 999, next.ammo_limit) ||
         !number("wall_damage_rate", 0, 100, next.wall_damage_rate) ||
-        !number("wall_damage_range", 0, 150, next.wall_damage_range)) return false;
+        !number("wall_damage_range", 0, 150, next.wall_damage_range) ||
+        !integer("fortress_hp", 100, 100000, next.fortress_hp) ||
+        !number("fortress_cooldown", 0.05, 5, next.fortress_cooldown)) return false;
     if (body.contains("ammo_infinite")) {
         if (!body["ammo_infinite"].is_boolean()) { error = "ammo_infinite must be boolean"; return false; }
         next.ammo_infinite = body["ammo_infinite"];
     }
+    if (body.contains("fortress_enabled")) {
+        if (!body["fortress_enabled"].is_boolean()) { error = "fortress_enabled must be boolean"; return false; }
+        next.fortress_enabled = body["fortress_enabled"];
+    }
     engine.config = next;
+    engine.sync_fortress();
     engine.time_left = next.match_seconds;
     for (auto &tank : engine.tanks) {
+        if (tank.fortress) {
+            tank.hp = next.fortress_hp;
+            tank.ammo = -1;
+            continue;
+        }
         tank.hp = std::min(tank.hp, next.max_hp);
         tank.ammo = next.ammo_infinite ? -1 : next.ammo_limit;
     }
@@ -184,23 +211,160 @@ bool ArenaServer::update_match_settings(const json &body, std::string &error) {
 }
 
 void ArenaServer::load_roster() {
+    const auto defaults = engine.names;
+    roster_names = defaults;
     auto stored = read_json_file("config/roster.json");
-    if (!stored.is_object() || !stored.contains("names") || !stored["names"].is_array()) return;
-    std::vector<std::string> names;
-    for (const auto &entry : stored["names"]) {
-        if (!entry.is_string()) return;
-        std::string name = entry.get<std::string>();
-        if (name.empty() || name.size() > 40) return;
-        names.push_back(std::move(name));
+    if (stored.is_object() && stored.contains("names") && stored["names"].is_array()) {
+        std::vector<std::string> candidate;
+        bool valid = !stored["names"].empty() && stored["names"].size() <= 8;
+        for (const auto &entry : stored["names"]) {
+            if (!entry.is_string()) { valid = false; break; }
+            std::string name = entry.get<std::string>();
+            if (name.empty() || name.size() > 40) { valid = false; break; }
+            candidate.push_back(std::move(name));
+        }
+        if (valid && std::set<std::string>(candidate.begin(), candidate.end()).size() == candidate.size()) {
+            roster_names = std::move(candidate);
+        }
     }
-    if (names.size() != engine.names.size()) return;
-    if (std::set<std::string>(names.begin(), names.end()).size() != names.size()) return;
-    engine.names = names;
-    for (size_t i = 0; i < names.size(); ++i) engine.tanks[i].name = names[i];
+    // Migrate the former four-name roster without discarding renamed players.
+    for (const auto &name : defaults) {
+        if (roster_names.size() >= defaults.size()) break;
+        if (std::find(roster_names.begin(), roster_names.end(), name) == roster_names.end()) {
+            roster_names.push_back(name);
+        }
+    }
+
+    std::vector<std::string> active;
+    if (stored.is_object() && stored.contains("active") && stored["active"].is_array()) {
+        for (const auto &entry : stored["active"]) {
+            if (!entry.is_string()) { active.clear(); break; }
+            const std::string name = entry.get<std::string>();
+            if (std::find(roster_names.begin(), roster_names.end(), name) == roster_names.end() ||
+                std::find(active.begin(), active.end(), name) != active.end()) {
+                active.clear(); break;
+            }
+            active.push_back(name);
+        }
+    }
+    if (active.size() < 2) {
+        active.clear();
+        const size_t count = std::min<size_t>(4, roster_names.size());
+        active.insert(active.end(), roster_names.begin(), roster_names.begin() + count);
+    }
+    engine.names = std::move(active);
+    reset_match();
 }
 
 void ArenaServer::save_roster() const {
-    write_atomic("config/roster.json", json({{"names", engine.names}}).dump(2) + "\n");
+    write_atomic("config/roster.json",
+                 json({{"names", roster_names}, {"active", engine.names}}).dump(2) + "\n");
+}
+
+int ArenaServer::active_connected() const {
+    return std::count_if(engine.names.begin(), engine.names.end(), [this](const std::string &name) {
+        return ai_handles.find(name) != ai_handles.end();
+    });
+}
+
+bool ArenaServer::selected_clients_ready() const {
+    return engine.names.size() >= 2 && active_connected() == static_cast<int>(engine.names.size());
+}
+
+json ArenaServer::roster_payload() const {
+    json players = json::array();
+    for (const auto &name : roster_names) {
+        const bool active = std::find(engine.names.begin(), engine.names.end(), name) != engine.names.end();
+        std::string tank_id;
+        for (const auto &tank : engine.tanks) {
+            if (!tank.fortress && tank.name == name) { tank_id = tank.id; break; }
+        }
+        players.push_back({{"name", name}, {"active", active},
+                           {"connected", ai_handles.find(name) != ai_handles.end()},
+                           {"tank_id", tank_id.empty() ? json(nullptr) : json(tank_id)},
+                           {"preset", strategies.contains(name) ? strategies[name].value("preset", "custom") : "custom"}});
+    }
+    json restart_in = nullptr;
+    if (restart_pending && engine.status == "ended") {
+        const double left = std::max(0.0, std::chrono::duration<double>(restart_at - std::chrono::steady_clock::now()).count());
+        restart_in = std::ceil(left * 10.0) / 10.0;
+    }
+    return {{"names", roster_names}, {"active", engine.names}, {"players", std::move(players)},
+            {"server_slots", roster_names.size()}, {"active_connected", active_connected()},
+            {"auto_restart_seconds", auto_restart_seconds}, {"restart_in", restart_in}};
+}
+
+json ArenaServer::viewer_snapshot() const {
+    auto snapshot = engine.snapshot();
+    const auto roster = roster_payload();
+    snapshot["roster"] = roster["players"];
+    snapshot["active_players"] = roster["active"];
+    snapshot["server_slots"] = roster["server_slots"];
+    snapshot["auto_restart_seconds"] = roster["auto_restart_seconds"];
+    snapshot["restart_in"] = roster["restart_in"];
+    return snapshot;
+}
+
+void ArenaServer::reset_match() {
+    engine.reset();
+    for (auto &tank : engine.tanks) {
+        if (!tank.fortress) tank.connected = ai_handles.find(tank.name) != ai_handles.end();
+    }
+    inbox.clear();
+    replay_saved = false;
+    restart_pending = false;
+    broadcast_started = false;
+}
+
+void ArenaServer::sync_ai_registrations() {
+    for (const auto &[name, handle] : ai_handles) {
+        Tank *tank = nullptr;
+        for (auto &candidate : engine.tanks) {
+            if (!candidate.fortress && candidate.name == name) { tank = &candidate; break; }
+        }
+        auto peer = peers.find(handle);
+        if (peer != peers.end()) {
+            peer->second.name = name;
+            peer->second.tank_id = tank ? tank->id : "";
+        }
+        if (tank) tank->connected = true;
+        send_json(handle, {{"type", "WELCOME"}, {"protocol", "tank-arena-v1"},
+                           {"tank_id", tank ? json(tank->id) : json(nullptr)},
+                           {"active", tank != nullptr}, {"ai_name", name},
+                           {"strategy", strategies.value(name, default_strategy(name))}});
+    }
+}
+
+bool ArenaServer::update_roster(const json &body, std::string &error) {
+    if (!body.is_object()) { error = "Roster update must be an object"; return false; }
+    std::vector<std::string> selected;
+    if (body.value("reset", false)) {
+        const size_t count = std::min<size_t>(4, roster_names.size());
+        selected.insert(selected.end(), roster_names.begin(), roster_names.begin() + count);
+    } else {
+        if (!body.contains("active") || !body["active"].is_array()) {
+            error = "active must be an array of roster names"; return false;
+        }
+        for (const auto &entry : body["active"]) {
+            if (!entry.is_string()) { error = "Every active player must be a name"; return false; }
+            const std::string name = entry.get<std::string>();
+            if (std::find(roster_names.begin(), roster_names.end(), name) == roster_names.end()) {
+                error = "Unknown roster player: " + name; return false;
+            }
+            if (std::find(selected.begin(), selected.end(), name) != selected.end()) {
+                error = "A player can enter only once"; return false;
+            }
+            selected.push_back(name);
+        }
+    }
+    if (selected.size() < 2 || selected.size() > 8) {
+        error = "Select between 2 and 8 participants"; return false;
+    }
+    engine.names = std::move(selected);
+    save_roster();
+    reset_match();
+    sync_ai_registrations();
+    return true;
 }
 
 bool ArenaServer::rename_player(const json &body, std::string &error) {
@@ -215,25 +379,23 @@ bool ArenaServer::rename_player(const json &body, std::string &error) {
     new_name = first == std::string::npos ? "" : new_name.substr(first, last - first + 1);
     if (new_name.empty() || new_name.size() > 40) { error = "Name must contain 1–40 characters"; return false; }
     if (old_name == new_name) return true;
-    auto position = std::find(engine.names.begin(), engine.names.end(), old_name);
-    if (position == engine.names.end()) { error = "Unknown player"; return false; }
-    if (std::find(engine.names.begin(), engine.names.end(), new_name) != engine.names.end()) {
+    auto position = std::find(roster_names.begin(), roster_names.end(), old_name);
+    if (position == roster_names.end()) { error = "Unknown player"; return false; }
+    if (std::find(roster_names.begin(), roster_names.end(), new_name) != roster_names.end()) {
         error = "That name is already in use"; return false;
     }
     if (!rankings.rename_player(old_name, new_name, error)) return false;
-    const size_t index = std::distance(engine.names.begin(), position);
-    json strategy = strategies[old_name];
+    json strategy = strategies.value(old_name, default_strategy(old_name));
     strategies.erase(old_name); strategies[new_name] = std::move(strategy);
-    *position = new_name; engine.tanks[index].name = new_name;
+    *position = new_name;
+    std::replace(engine.names.begin(), engine.names.end(), old_name, new_name);
+    for (auto &tank : engine.tanks) if (!tank.fortress && tank.name == old_name) tank.name = new_name;
     auto ai = ai_handles.find(old_name);
     if (ai != ai_handles.end()) {
         auto handle = ai->second; ai_handles.erase(ai); ai_handles[new_name] = handle;
-        for (auto &entry : peers) if (entry.second.name == old_name) entry.second.name = new_name;
-        send_json(handle, {{"type", "WELCOME"}, {"protocol", "tank-arena-v1"},
-                           {"tank_id", engine.tanks[index].id}, {"ai_name", new_name},
-                           {"strategy", strategies[new_name]}});
     }
-    save_roster(); save_strategies(); send_strategy(new_name);
+    for (auto &entry : peers) if (entry.second.name == old_name) entry.second.name = new_name;
+    save_roster(); save_strategies(); sync_ai_registrations();
     return true;
 }
 
@@ -279,21 +441,16 @@ void ArenaServer::accept_action(handle source, const json &message) {
 void ArenaServer::control(const json &message) {
     const std::string command = message.value("command", "");
     if (command == "start") {
-        const auto connected = std::count_if(engine.tanks.begin(), engine.tanks.end(), [](const Tank &tank) { return tank.connected; });
-        if (static_cast<size_t>(connected) >= std::min<size_t>(2, engine.tanks.size())) {
+        if (selected_clients_ready()) {
             engine.start(); broadcast_started = false;
         }
     } else if (command == "pause") {
         engine.toggle_pause();
     } else if (command == "restart") {
         save_replay();
-        std::unordered_map<std::string, bool> connected;
-        for (const auto &tank : engine.tanks) connected[tank.name] = tank.connected;
-        engine.reset();
-        for (auto &tank : engine.tanks) tank.connected = connected[tank.name];
-        replay_saved = false;
-        if (static_cast<size_t>(std::count_if(engine.tanks.begin(), engine.tanks.end(), [](const Tank &tank) { return tank.connected; })) >= std::min<size_t>(2, engine.tanks.size())) engine.start();
-        broadcast_started = false;
+        reset_match();
+        sync_ai_registrations();
+        if (auto_start && selected_clients_ready()) engine.start();
     }
 }
 
@@ -305,7 +462,7 @@ void ArenaServer::on_open(handle handle) {
         peers[handle] = Peer{Role::AI, "", ""};
     } else if (path == "/ws/viewer" || path == "/ws/spectator") {
         peers[handle] = Peer{Role::VIEWER, "", "", path == "/ws/spectator"};
-        send_json(handle, engine.snapshot());
+        send_json(handle, viewer_snapshot());
     }
 }
 
@@ -336,9 +493,13 @@ void ArenaServer::on_message(handle handle, server_t::message_ptr message) {
     }
     if (data.value("type", "") == "HELLO") {
         const std::string name = data.value("ai_name", "");
-        auto tank = engine.by_id("");
-        for (auto &candidate : engine.tanks) if (candidate.name == name) tank = &candidate;
-        if (!tank) { send_json(handle, {{"type", "ERROR"}, {"error", "Unknown AI name"}}); return; }
+        if (std::find(roster_names.begin(), roster_names.end(), name) == roster_names.end()) {
+            send_json(handle, {{"type", "ERROR"}, {"error", "Unknown AI name"}}); return;
+        }
+        Tank *tank = nullptr;
+        for (auto &candidate : engine.tanks) {
+            if (!candidate.fortress && candidate.name == name) { tank = &candidate; break; }
+        }
         auto previous = ai_handles.find(name);
         if (previous != ai_handles.end()) {
             handle_less less;
@@ -347,10 +508,12 @@ void ArenaServer::on_message(handle handle, server_t::message_ptr message) {
                 server.close(previous->second, websocketpp::close::status::normal, "reconnected", ec);
             }
         }
-        found->second.name = name; found->second.tank_id = tank->id;
-        ai_handles[name] = handle; tank->connected = true;
+        found->second.name = name; found->second.tank_id = tank ? tank->id : "";
+        ai_handles[name] = handle; if (tank) tank->connected = true;
         send_json(handle, {{"type", "WELCOME"}, {"protocol", "tank-arena-v1"},
-                           {"tank_id", tank->id}, {"ai_name", name}, {"strategy", strategies[name]}});
+                           {"tank_id", tank ? json(tank->id) : json(nullptr)},
+                           {"active", tank != nullptr}, {"ai_name", name},
+                           {"strategy", strategies.value(name, default_strategy(name))}});
         send_strategy(name);
         } else if (data.value("type", "") == "ACTION_REPLY") {
             accept_action(handle, data);
@@ -370,7 +533,9 @@ void ArenaServer::on_http(handle handle) {
     if (path == "/api/health") {
         json health = {{"status", "ok"}, {"service", "tank-arena"}, {"protocol", "tank-arena-v1"},
                        {"frame_id", engine.frame_id}, {"match_status", engine.status},
-                       {"connected_ai", ai_handles.size()}, {"viewers", std::count_if(peers.begin(), peers.end(), [](const auto &entry) { return entry.second.role == Role::VIEWER; })}};
+                       {"connected_ai", ai_handles.size()}, {"active_ai", engine.names.size()},
+                       {"active_connected", active_connected()}, {"restart_in", roster_payload()["restart_in"]},
+                       {"viewers", std::count_if(peers.begin(), peers.end(), [](const auto &entry) { return entry.second.role == Role::VIEWER; })}};
         connection->set_body(health.dump()); return;
     }
     if (path == "/api/replays/latest") {
@@ -384,6 +549,21 @@ void ArenaServer::on_http(handle handle) {
     if (path == "/api/rankings") {
         connection->append_header("Content-Type", "application/json; charset=utf-8");
         connection->set_body(rankings.payload().dump()); return;
+    }
+    if (path == "/api/roster") {
+        if (method == "POST") {
+            std::string error;
+            auto body = json::parse(connection->get_request_body(), nullptr, false);
+            bool ok = update_roster(body, error);
+            connection->set_status(ok ? websocketpp::http::status_code::ok : websocketpp::http::status_code::bad_request);
+            json response = roster_payload(); response["ok"] = ok;
+            if (!ok) response["error"] = error;
+            connection->set_body(response.dump());
+        } else {
+            connection->set_body(roster_payload().dump());
+        }
+        connection->append_header("Content-Type", "application/json; charset=utf-8");
+        return;
     }
     if (path == "/api/players/rename") {
         if (method != "POST") {
@@ -458,8 +638,18 @@ void ArenaServer::save_replay() {
 }
 
 void ArenaServer::tick() {
-    if (auto_start && engine.status == "preparing" && !engine.tanks.empty() &&
-        std::all_of(engine.tanks.begin(), engine.tanks.end(), [](const Tank &tank) { return tank.connected; })) {
+    const auto now = std::chrono::steady_clock::now();
+    if (engine.status == "ended") {
+        save_replay();
+        if (!restart_pending) {
+            restart_pending = true;
+            restart_at = now + std::chrono::milliseconds(10000);
+        } else if (now >= restart_at) {
+            reset_match();
+            sync_ai_registrations();
+        }
+    }
+    if (auto_start && engine.status == "waiting" && selected_clients_ready()) {
         engine.start(); broadcast_started = false;
     }
     if (engine.status == "running") {
@@ -470,15 +660,17 @@ void ArenaServer::tick() {
             save_replay();
         }
         for (const auto &[name, handle] : ai_handles) {
-            auto tank = engine.by_id("");
-            for (auto &candidate : engine.tanks) if (candidate.name == name) tank = &candidate;
+            Tank *tank = nullptr;
+            for (auto &candidate : engine.tanks) {
+                if (!candidate.fortress && candidate.name == name) { tank = &candidate; break; }
+            }
             if (tank) send_json(handle, engine.state_for(tank->id), true);
         }
         broadcast_started = true;
     } else {
         broadcast_started = false;
     }
-    publish(engine.snapshot());
+    publish(viewer_snapshot());
     schedule_tick();
 }
 

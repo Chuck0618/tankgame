@@ -19,7 +19,7 @@ Engine::Engine(GameConfig config_, std::vector<std::string> names_)
 }
 
 void Engine::reset() {
-    walls = default_walls();
+    walls = random_walls();
     const auto spawns = random_spawns();
     tanks.clear();
     const std::vector<std::string> angles = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
@@ -31,8 +31,9 @@ void Engine::reset() {
         tank.angle = angles[rng() % angles.size()];
         tanks.push_back(std::move(tank));
     }
+    add_fortress();
     bullets.clear(); events.clear(); snapshots.clear();
-    frame_id = 1; bullet_sequence = 0; status = "preparing";
+    frame_id = 1; bullet_sequence = 0; status = "waiting";
     time_left = config.match_seconds; match_result = nullptr;
 }
 
@@ -45,6 +46,7 @@ std::vector<std::pair<double, double>> Engine::random_spawns() {
         for (int attempt = 0; attempt < 400 && !found; ++attempt) {
             double x = xs(rng), y = ys(rng);
             if (blocked(x, y, 24)) continue;
+            if (config.fortress_enabled && std::hypot(x - config.width / 2, y - config.height / 2) < 120) continue;
             found = true;
             for (const auto &[px, py] : chosen) {
                 if (std::hypot(x - px, y - py) < 90.0) { found = false; break; }
@@ -55,6 +57,7 @@ std::vector<std::pair<double, double>> Engine::random_spawns() {
         for (double y = 60; y < config.height && !found; y += 100) {
             for (double x = 60; x < config.width && !found; x += 100) {
                 if (blocked(x, y, 24)) continue;
+            if (config.fortress_enabled && std::hypot(x - config.width / 2, y - config.height / 2) < 120) continue;
                 bool spaced = true;
                 for (const auto &[px, py] : chosen) {
                     if (std::hypot(x - px, y - py) < 60.0) { spaced = false; break; }
@@ -67,18 +70,62 @@ std::vector<std::pair<double, double>> Engine::random_spawns() {
     return chosen;
 }
 
-std::vector<Wall> Engine::default_walls() const {
-    return {
-        {220, 130, 26, 150}, {220, 130, 170, 26},
-        {710, 320, 26, 150}, {566, 444, 170, 26},
-        {430, 245, 100, 26}, {430, 245, 26, 110},
-        {110, 360, 120, 22}, {730, 110, 110, 22},
-    };
+std::vector<Wall> Engine::random_walls() {
+    std::vector<Wall> result;
+    const int count = 6 + static_cast<int>(rng() % 5);
+    std::uniform_real_distribution<double> xs(35, config.width - 200);
+    std::uniform_real_distribution<double> ys(35, config.height - 170);
+    std::uniform_real_distribution<double> ws(24, 165);
+    std::uniform_real_distribution<double> hs(22, 125);
+    for (int i = 0; i < count; ++i) {
+        // Rejection sampling keeps a visible gap, so rectangles can neither
+        // overlap nor collapse into a single ambiguous collision surface.
+        for (int attempt = 0; attempt < 250; ++attempt) {
+            double w = std::round(ws(rng)), h = std::round(hs(rng));
+            double x = std::round(xs(rng)), y = std::round(ys(rng));
+            if (config.fortress_enabled) {
+                const double cx = config.width / 2, cy = config.height / 2;
+                if (x < cx + 125 && x + w > cx - 125 && y < cy + 100 && y + h > cy - 100) continue;
+            }
+            constexpr double gap = 10.0;
+            const bool overlaps = std::any_of(result.begin(), result.end(), [&](const Wall &other) {
+                return x < other.x + other.w + gap && x + w + gap > other.x &&
+                       y < other.y + other.h + gap && y + h + gap > other.y;
+            });
+            if (overlaps) continue;
+            result.push_back({x, y, w, h});
+            break;
+        }
+    }
+    return result;
+}
+
+void Engine::add_fortress() {
+    if (!config.fortress_enabled || by_id("FORT")) return;
+    Tank fort;
+    fort.id = "FORT"; fort.name = "Central Fortress";
+    fort.x = config.width / 2; fort.y = config.height / 2;
+    fort.hp = config.fortress_hp; fort.fortress = true; fort.connected = true;
+    fort.ammo = -1; fort.angle = "S"; fort.last_x = fort.x; fort.last_y = fort.y;
+    tanks.push_back(std::move(fort));
+}
+
+void Engine::sync_fortress() {
+    if (config.fortress_enabled) {
+        add_fortress();
+        if (auto fort = by_id("FORT")) fort->hp = config.fortress_hp;
+    } else {
+        tanks.erase(std::remove_if(tanks.begin(), tanks.end(), [](const Tank &tank) { return tank.fortress; }), tanks.end());
+    }
+}
+
+int Engine::living_players() const {
+    return std::count_if(tanks.begin(), tanks.end(), [](const Tank &tank) { return !tank.fortress && tank.alive; });
 }
 
 void Engine::start() {
     if (status == "ended") reset();
-    if (status == "preparing") status = "running";
+    if (status == "waiting") status = "running";
 }
 void Engine::toggle_pause() {
     if (status == "running") status = "paused";
@@ -98,17 +145,19 @@ std::vector<Tank *> Engine::alive_tanks() {
 json Engine::tank_dict(const Tank &tank) const {
     return {
         {"id", tank.id}, {"name", tank.name}, {"x", round3(tank.x)}, {"y", round3(tank.y)},
-        {"hp", tank.hp}, {"max_hp", config.max_hp}, {"angle", tank.angle},
+        {"hp", tank.hp}, {"max_hp", tank.fortress ? config.fortress_hp : config.max_hp}, {"angle", tank.angle},
         {"alive", tank.alive}, {"cooldown_ready", tank.cooldown <= 0},
         {"kills", tank.kills}, {"deaths", tank.deaths}, {"connected", tank.connected},
         {"last_action", tank.last_action}, {"last_fire", tank.last_fire},
-        {"ammo", config.ammo_infinite ? json(nullptr) : json(tank.ammo)},
-        {"ammo_infinite", config.ammo_infinite}, {"wall_touching", tank.wall_touching},
+        {"ammo", (tank.fortress || config.ammo_infinite) ? json(nullptr) : json(tank.ammo)},
+        {"ammo_infinite", tank.fortress || config.ammo_infinite}, {"wall_touching", tank.wall_touching},
+        {"fortress", tank.fortress}, {"idle_seconds", round3(tank.idle_seconds)},
     };
 }
 json Engine::bullet_dict(const Bullet &bullet) const {
     return {{"id", bullet.id}, {"x", round3(bullet.x)}, {"y", round3(bullet.y)},
-            {"vx", round3(bullet.vx)}, {"vy", round3(bullet.vy)}, {"owner_id", bullet.owner_id}};
+            {"vx", round3(bullet.vx)}, {"vy", round3(bullet.vy)}, {"owner_id", bullet.owner_id},
+            {"ignore_walls", bullet.ignore_walls}};
 }
 
 json Engine::state_for(const std::string &tank_id) const {
@@ -167,15 +216,38 @@ void Engine::move_tank(Tank &tank, const std::string &direction) {
     if (direction != "STAY") tank.angle = direction;
 }
 
+void Engine::spawn_bullet(Tank &tank, double angle, bool ignore_walls) {
+    const double vx = std::cos(angle) * config.bullet_speed;
+    const double vy = std::sin(angle) * config.bullet_speed;
+    bullets.push_back({++bullet_sequence, tank.x + std::cos(angle) * 22,
+                       tank.y + std::sin(angle) * 22, vx, vy, tank.id, ignore_walls});
+}
+
 void Engine::fire(Tank &tank, Tank &target) {
     const double dx = target.x - tank.x, dy = target.y - tank.y;
-    const double length = std::hypot(dx, dy);
-    if (length == 0) return;
-    const double vx = dx / length * config.bullet_speed, vy = dy / length * config.bullet_speed;
-    bullets.push_back({++bullet_sequence, tank.x + dx / length * 22, tank.y + dy / length * 22, vx, vy, tank.id});
+    if (std::hypot(dx, dy) == 0) return;
+    spawn_bullet(tank, std::atan2(dy, dx), false);
     tank.cooldown = config.bullet_cooldown;
     if (!config.ammo_infinite) tank.ammo = std::max(0, tank.ammo - 1);
     events.push_back({{"type", "SHOT"}, {"source", tank.id}, {"target", target.id}});
+}
+
+void Engine::fire_fortress(Tank &fortress, Tank &target) {
+    const double base = std::atan2(target.y - fortress.y, target.x - fortress.x);
+    for (double spread : {-0.13, 0.0, 0.13}) spawn_bullet(fortress, base + spread, true);
+    fortress.cooldown = config.fortress_cooldown;
+    events.push_back({{"type", "SHOT"}, {"source", fortress.id}, {"target", target.id}});
+}
+
+void Engine::update_fortress() {
+    auto fort = by_id("FORT");
+    if (!fort || !fort->alive || fort->cooldown > 0) return;
+    Tank *target = nullptr;
+    for (auto &candidate : tanks) {
+        if (candidate.fortress || !candidate.alive) continue;
+        if (!target || candidate.idle_seconds > target->idle_seconds) target = &candidate;
+    }
+    if (target) fire_fortress(*fort, *target);
 }
 
 bool Engine::point_blocked(double x, double y, double radius) const {
@@ -188,7 +260,10 @@ bool Engine::point_blocked(double x, double y, double radius) const {
 }
 
 bool Engine::bullet_hit(Bullet &bullet) {
-    if (point_blocked(bullet.x, bullet.y)) {
+    // Fortress rounds cross interior walls, but never accumulate outside the arena.
+    if (bullet.ignore_walls && (bullet.x < 0 || bullet.y < 0 ||
+                                bullet.x > config.width || bullet.y > config.height)) return true;
+    if (!bullet.ignore_walls && point_blocked(bullet.x, bullet.y)) {
         events.push_back({{"type", "WALL_HIT"}, {"bullet", bullet.id}}); return true;
     }
     for (auto &tank : tanks) {
@@ -230,8 +305,14 @@ void Engine::collide_tanks() {
             auto &first = *alive[i]; auto &second = *alive[j];
             if (!first.alive || !second.alive) continue;
             if (std::abs(first.x - second.x) < 30 && std::abs(first.y - second.y) < 30) {
-                first.alive = second.alive = false; ++first.deaths; ++second.deaths;
-                events.push_back({{"type", "COLLISION"}, {"tanks", {first.id, second.id}}});
+                if (first.fortress || second.fortress) {
+                    Tank &player = first.fortress ? second : first;
+                    player.alive = false; ++player.deaths;
+                    events.push_back({{"type", "COLLISION"}, {"tanks", {first.id, second.id}}, {"fortress", true}});
+                } else {
+                    first.alive = second.alive = false; ++first.deaths; ++second.deaths;
+                    events.push_back({{"type", "COLLISION"}, {"tanks", {first.id, second.id}}});
+                }
             }
         }
     }
@@ -250,6 +331,7 @@ bool Engine::touching_wall(const Tank &tank) const {
 
 void Engine::apply_wall_damage(double dt) {
     for (auto &tank : tanks) {
+        if (tank.fortress) continue;
         tank.wall_touching = tank.alive && touching_wall(tank);
         if (!tank.alive || !tank.wall_touching) { tank.wall_damage_carry = 0; continue; }
         tank.wall_damage_carry += config.wall_damage_rate * dt;
@@ -291,9 +373,12 @@ json Engine::step(const std::unordered_map<std::string, json> &actions) {
     if (status != "running") return snapshot();
     events.clear();
     const double dt = config.tick_ms / 1000.0;
-    for (auto &tank : tanks) tank.cooldown = std::max(0.0, tank.cooldown - dt);
     for (auto &tank : tanks) {
-        if (!tank.alive) continue;
+        tank.cooldown = std::max(0.0, tank.cooldown - dt);
+        tank.last_x = tank.x; tank.last_y = tank.y;
+    }
+    for (auto &tank : tanks) {
+        if (!tank.alive || tank.fortress) continue;
         auto found = actions.find(tank.id);
         const json *raw = found == actions.end() ? nullptr : &found->second;
         auto action = validate_action(tank, raw);
@@ -301,18 +386,26 @@ json Engine::step(const std::unordered_map<std::string, json> &actions) {
         if (action.fire) fire(tank, *action.target);
         tank.last_action = action.move; tank.last_fire = action.fire;
     }
+    for (auto &tank : tanks) {
+        if (tank.fortress || !tank.alive) continue;
+        const double moved = std::hypot(tank.x - tank.last_x, tank.y - tank.last_y);
+        tank.idle_seconds = moved < 0.5 ? tank.idle_seconds + dt : 0.0;
+    }
+    update_fortress();
     apply_wall_damage(dt);
     move_bullets(); collide_tanks();
     time_left = std::max(0.0, time_left - dt); ++frame_id;
-    if (time_left <= 0 || (tanks.size() > 1 && alive_tanks().size() <= 1)) finish(time_left <= 0 ? "time" : "elimination");
+    if (time_left <= 0 || living_players() <= 1) finish(time_left <= 0 ? "time" : "elimination");
     auto current = snapshot(); snapshots.push_back(current); return current;
 }
 
 void Engine::finish(const std::string &reason) {
     if (status == "ended") return;
     status = "ended";
-    std::vector<Tank *> candidates = alive_tanks();
-    if (candidates.empty()) for (auto &tank : tanks) candidates.push_back(&tank);
+    std::vector<Tank *> candidates;
+    for (auto &tank : tanks) if (tank.alive && !tank.fortress) candidates.push_back(&tank);
+    // The fortress is terrain with health, never a competitor or winner.
+    // If every player is destroyed simultaneously the result is a draw.
     Tank *winner = nullptr;
     if (!candidates.empty()) {
         winner = candidates[0];
@@ -322,8 +415,9 @@ void Engine::finish(const std::string &reason) {
                 (tank->kills == winner->kills && tank->hp == winner->hp && tank->deaths < winner->deaths)) winner = tank;
         }
     }
-    match_result = {{"reason", reason}, {"winner_id", winner ? winner->id : nullptr},
-                    {"winner_name", winner ? winner->name : nullptr}};
+    match_result = {{"reason", reason},
+                    {"winner_id", winner ? json(winner->id) : json(nullptr)},
+                    {"winner_name", winner ? json(winner->name) : json(nullptr)}};
     json event = {{"type", "MATCH_END"}}; event.update(match_result); events.push_back(std::move(event));
 }
 
@@ -334,7 +428,10 @@ json Engine::replay() const {
                 {"bullet_damage", config.bullet_damage}, {"max_hp", config.max_hp},
                 {"ammo_limit", config.ammo_limit}, {"ammo_infinite", config.ammo_infinite},
                 {"wall_damage_rate", config.wall_damage_rate},
-                {"wall_damage_range", config.wall_damage_range}};
+                {"wall_damage_range", config.wall_damage_range},
+                {"fortress_enabled", config.fortress_enabled},
+                {"fortress_hp", config.fortress_hp},
+                {"fortress_cooldown", config.fortress_cooldown}};
     return {{"format", "tank-arena-replay-v1"}, {"config", std::move(cfg)},
             {"names", names}, {"result", match_result}, {"snapshots", snapshots}};
 }

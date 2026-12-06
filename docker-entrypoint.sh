@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-./build/tank-server --host 0.0.0.0 --port 8000 --no-auto-start &
+./build/tank-server --host 0.0.0.0 --port 8000 --auto-start &
 SERVER=$!
 python -m clients.launch &
 CLIENTS=$!

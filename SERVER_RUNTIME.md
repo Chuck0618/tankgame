@@ -1,35 +1,42 @@
 # Jingdong deployment runtime
 
-The working copy is intended for `/home/jingdong/apps/tank`.
+The working copy is `/home/jingdong/apps/tank`. The public control room is `https://huchq.cn:10004`, the read-only audience entry is `https://huchq.cn:10004/spectator`, and the complete manual is served at `/USER_GUIDE.md`.
 
-The server is compiled from C++17 source with `make all`. Python's system installation on the host does not provide pip, so the wheels required by `aiohttp` are extracted locally into `.runtime/`. `run.sh` adds that directory to `PYTHONPATH` before starting the four clients.
+## Processes
 
-## Start
+The C++17 server is compiled with `make all`. Python wheels required by `aiohttp` are extracted locally into `.runtime/`; `run.sh` adds that directory to `PYTHONPATH`. The launcher starts eight independent Python carriers: GPT, Claude, Gemini, DeepSeek, Qwen, Kimi, Grok, and Copilot. The first four enter by default; the panel or `/api/roster` selects any 2–8 without restarting carriers.
+
+There is no preparation phase. Automatic start is enabled by default. A completed match saves its replay and permanent records, displays settlement history for ten seconds, and resets to a fresh non-overlapping random map. Use `TANK_AUTO_START=0 bash start.sh` only when a manual Start command is preferred once all selected clients are online.
+
+The optional fortress is a non-player arena hazard. Continuous background music is synthesized in the browser and needs no server-side audio process. Caddy continues to proxy the internal C++ listener on port 8000; no route changes are required.
+
+## Start and stop
 
 ```bash
 cd /home/jingdong/apps/tank
 bash start.sh
-```
-
-The complete user and API manual is `public/USER_GUIDE.md`, publicly available at `https://huchq.cn:10004/USER_GUIDE.md`.
-
-The public viewer is exposed through Caddy at `https://huchq.cn:10004`. The read-only audience entry is `https://huchq.cn:10004/spectator`. The internal C++ listener remains on port 8000.
-
-To keep the match in the waiting state until a viewer presses Start, use `TANK_AUTO_START=0 bash start.sh`. Otherwise the default launcher stays in the preparation phase until Start; use `TANK_AUTO_START=1` to start when all four clients are connected.
-
-## Stop
-
-```bash
 bash stop.sh
 ```
 
-The stop script terminates the launcher, server, and AI child processes. Runtime logs and PID state are under `logs/`.
+Runtime logs and PID state are under `logs/`. Stopping terminates the launcher, server, and AI child processes together.
 
 ## Rebuild and test
 
 ```bash
 make all
-make test
+make unit
+PYTHONPATH="$PWD/.runtime" make integration
 ```
 
-`.runtime/`, `build/`, `logs/`, `data/stats.json`, and generated replay files are excluded from source control. Player rankings persist in `data/stats.json`, and the roster persists in `config/roster.json`. The vendored C++ dependencies are under `third_party/` and require no Boost installation.
+For browser verification, use a machine with Playwright installed and set `ARENA_URL` when testing the public HTTPS endpoint.
+
+## Persistent files
+
+- `config/roster.json`: eight hosted names and the active 2–8 player subset;
+- `config/strategies.json`: all players' current Python code and switches;
+- `config/match.json`: validated match parameters;
+- `data/stats.json`: permanent name-keyed career records;
+- `data/history.json`: newest 30 structured settlements;
+- `replays/`: completed-match replay files.
+
+Preserve `config/` and `data/` during deployment. `.runtime/`, `build/`, `logs/`, generated `data/` records, and replay files are excluded from source control. Vendored C++ dependencies under `third_party/` require no Boost installation.

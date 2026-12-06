@@ -1,31 +1,50 @@
 #include "stats.hpp"
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <cmath>
 
 namespace fs = std::filesystem;
 namespace arena {
+namespace {
+void write_atomic(const fs::path &path, const json &value) {
+    fs::create_directories(path.parent_path());
+    auto temporary = path;
+    temporary += ".tmp";
+    { std::ofstream output(temporary); output << value.dump(2) << '\n'; }
+    fs::rename(temporary, path);
+}
+}
 
 PersistentStats::PersistentStats() {
     players = json::object();
     std::ifstream input("data/stats.json");
-    if (!input) return;
-    auto stored = json::parse(input, nullptr, false);
-    if (stored.is_object()) players = std::move(stored);
+    if (input) {
+        auto stored = json::parse(input, nullptr, false);
+        if (stored.is_object()) players = std::move(stored);
+    }
+    std::ifstream history_input("data/history.json");
+    if (history_input) {
+        auto stored = json::parse(history_input, nullptr, false);
+        if (stored.is_array()) {
+            for (auto &entry : stored) if (entry.is_object()) history.push_back(std::move(entry));
+        }
+    }
 }
 
 void PersistentStats::save() const {
-    fs::create_directories("data");
-    auto temporary = fs::path("data/stats.json.tmp");
-    { std::ofstream output(temporary); output << players.dump(2) << '\n'; }
-    fs::rename(temporary, "data/stats.json");
+    write_atomic("data/stats.json", players);
+    write_atomic("data/history.json", history);
 }
 
 void PersistentStats::record_match(const Engine &engine) {
     if (engine.status != "ended" || !engine.match_result.is_object()) return;
-    const std::string winner = engine.match_result.value("winner_id", "");
+    const std::string winner = engine.match_result.contains("winner_id") && engine.match_result["winner_id"].is_string()
+        ? engine.match_result["winner_id"].get<std::string>() : "";
+    json participants = json::array();
     for (const auto &tank : engine.tanks) {
+        if (tank.fortress) continue;  // Engine-controlled fortress is not a ranked player.
         json entry = players.value(tank.name, json{
             {"matches", 0}, {"wins", 0}, {"losses", 0}, {"kills", 0}, {"deaths", 0}, {"win_rate", 0.0},
         });
@@ -37,7 +56,21 @@ void PersistentStats::record_match(const Engine &engine) {
         entry["win_rate"] = round(entry.value("wins", 0) * 1000.0 /
                                   std::max(1, entry.value("matches", 0))) / 1000.0;
         players[tank.name] = std::move(entry);
+        participants.push_back({{"name", tank.name}, {"kills", tank.kills}, {"deaths", tank.deaths},
+                                {"hp", tank.hp}, {"alive", tank.alive}});
     }
+    const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    json winner_name = engine.match_result.contains("winner_name") ? engine.match_result["winner_name"] : json(nullptr);
+    json record = {
+        {"id", stamp}, {"ended_at", stamp}, {"winner_name", winner_name},
+        {"reason", engine.match_result.value("reason", "unknown")},
+        {"frames", engine.frame_id},
+        {"duration_seconds", round((engine.config.match_seconds - engine.time_left) * 100.0) / 100.0},
+        {"players", std::move(participants)},
+    };
+    history.insert(history.begin(), std::move(record));
+    if (history.size() > 30) history.erase(history.begin() + 30, history.end());
     save();
 }
 
@@ -51,8 +84,15 @@ bool PersistentStats::rename_player(const std::string &old_name, const std::stri
     if (players.contains(old_name)) {
         players[new_name] = std::move(players[old_name]);
         players.erase(old_name);
-        save();
     }
+    for (auto &match : history) {
+        if (match.contains("winner_name") && match["winner_name"] == old_name) match["winner_name"] = new_name;
+        if (!match.contains("players") || !match["players"].is_array()) continue;
+        for (auto &player : match["players"]) {
+            if (player.contains("name") && player["name"] == old_name) player["name"] = new_name;
+        }
+    }
+    save();
     return true;
 }
 
@@ -68,6 +108,6 @@ json PersistentStats::payload() const {
         if (a.value("kills", 0) != b.value("kills", 0)) return a.value("kills", 0) > b.value("kills", 0);
         return a.value("name", "") < b.value("name", "");
     });
-    return {{"players", entries}, {"permanent", true}, {"identity", "name"}};
+    return {{"players", entries}, {"history", history}, {"permanent", true}, {"identity", "name"}};
 }
 }

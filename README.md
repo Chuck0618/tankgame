@@ -1,133 +1,148 @@
 # Tank Arena — AI Strategy Battle
 
-The full file, API, strategy-format, parameter, ranking, replay, and operations manual is in **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**.
+A process-isolated AI tank arena with a **C++17 single-threaded authoritative engine**. Eight independent Python clients are hosted by default; the control panel selects any 2–8 actual entrants. Python `decide(state)` code supplies player behavior, while the server owns transport, physics, validation, settlement, and history.
 
-A process-isolated AI tank arena with a **C++17 single-threaded authoritative engine**. Independent Python AI clients return actions over WebSocket JSON, while a static Canvas viewer renders snapshots without implementing physics or game rules.
+The complete manual is **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**. The deployed control room is **https://huchq.cn:10004**, with read-only spectators at **https://huchq.cn:10004/spectator**.
 
 ## What works
 
-- C++ fixed-tick engine with eight-direction movement and normalized diagonal speed
-- Wall sliding, targeted shooting, cooldown validation, bullet substep collision, HP, kills, and deaths
-- Tank-on-tank overlap destroys both tanks
-- Bounded nonblocking state delivery; late, malformed, dead-tank, or invalid-target actions degrade safely
-- Four default independent AI clients: GPT, Claude, Gemini, and DeepSeek
-- Preparation phase with per-client connection indicators and safe random spawn positions
-- Finite or unlimited ammo, live ammo-rule controls, and time-based wall-contact damage
-- Pure Python strategy code for each player, with six editable presets
-- Separate read-only `/spectator` page and `/ws/spectator` channel with server-side control rejection
-- Configurable wall-proximity damage range; stationary tanks near walls also lose HP
-- Player renaming with live connection and strategy migration
-- Permanent multi-match rankings by player name, including matches, win rate, wins, losses, kills, and deaths
-- Live code editor with player tabs, preset loading, fire toggle, save, and reset
-- Saved strategies are validated, persisted to `config/strategies.json`, and sent immediately to the matching client
-- Canvas interpolation, vector tanks, particles, event feed, and synthesized audio
-- Start, pause, resume, restart, mute, replay loading, replay pause, seeking, and exit
-- Full replay export to `replays/replay-TIMESTAMP.json` and `replays/latest.json`
-- C++ engine tests, four-process integration tests, strategy-delivery checks, and real-browser controls
+- C++ fixed-tick engine, normalized eight-direction movement, wall sliding, targeted shooting, bullet-substep collision, HP, kills, and deaths
+- Eight hosted Python carriers; four default entrants; selectable two-, three-, …, eight-player matches without disconnecting standby clients
+- No preparation phase: automatic start when every selected entrant is online
+- Ten-second settlement countdown followed by an automatic fresh match on a new map
+- Random rectangular walls with enforced non-overlap and safe random spawn positions
+- Optional central fortress with independent HP, inactivity targeting, three-round spreads, and wall-penetrating ammunition; it is terrain, never a player or winner
+- Finite/unlimited ammunition and elapsed-time wall-proximity damage, including stationary tanks
+- Fifteen complete, editable Python presets with distinct targeting, movement, evasion, range, and ammo policies
+- Live player-code editor, preset loading, autopilot/fire switches, slot-specific reset, and renaming
+- Persistent name-keyed rankings plus a newest-first archive of the latest 30 settlements
+- Settlement overlay with winner, current entrants' career records, recent matches, and restart countdown
+- Continuous synthesized background music in addition to event effects; browser-gesture unlock and persistent mute
+- Canvas interpolation, particles, event feed, replay playback/seeking, and mobile layout
+- Separate `/spectator` page and server-enforced read-only `/ws/spectator` channel
+- C++ unit, Python preset, eight-process integration, real auto-restart, and real-browser tests
 
 ## Requirements
 
 - A C++17 compiler and `make`
-- Python 3.10 or newer for the AI clients and integration tests
-- `aiohttp` 3.12.15
-- A modern browser for the viewer
+- Python 3.10+ and `aiohttp==3.12.15`
+- A modern browser
 
 WebSocket++, standalone Asio, and nlohmann/json are vendored in `third_party/`; Boost is not required.
 
 ## Quick start
 
-Create the Python client environment:
-
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-```
-
-On Windows, use `.venv\Scripts\python.exe` for the Python executable.
-
-Build and start the C++ server plus four AI clients:
-
-```bash
+make all
 PYTHON=.venv/bin/python bash run.sh
 ```
 
-Open <http://127.0.0.1:8000/>. Four clients connect by default, then the preparation screen shows each client's online status and the random spawn positions. Press **Start** to begin. Set `TANK_AUTO_START=1` when automatic start is preferred.
+Open <http://127.0.0.1:8000/>. Eight clients connect; GPT, Claude, Gemini, and DeepSeek enter by default. The match starts without a preparation click. Set `TANK_AUTO_START=0` only if a manual **Start now** command is preferred after all selected clients connect.
 
-For background operation, use `bash start.sh` and `bash stop.sh`. These scripts write runtime state under `logs/` and stop the server, launcher, and AI child processes together.
-
-To start manually from the viewer:
+For background operation:
 
 ```bash
-make all
-./build/tank-server --no-auto-start
-.venv/bin/python -m clients.launch
+bash start.sh
+bash stop.sh
 ```
 
-## Python strategies
+## Choose the real entrants
 
-Open **Player code** below the arena. Select a player, choose a preset, press **Load preset into editor**, edit the complete `decide(state)` source, and press **Save and apply**.
+Under **Match entry**, select 2–8 hosted names and press **Apply players & restart**. The engine restarts with exactly that subset. Unselected clients stay online on standby, keep their Python code and permanent identity, and receive a `WELCOME` with `tank_id: null`. If later selected, they receive a fresh tank ID without a process restart.
 
-Included presets:
+The equivalent API is:
 
-| Preset | Behavior |
+```bash
+curl -X POST http://127.0.0.1:8000/api/roster \
+  -H 'Content-Type: application/json' \
+  -d '{"active":["GPT","Qwen","Kimi"]}'
+```
+
+`GET /api/roster` returns all eight carriers, connection/active states, tank IDs, preset IDs, and automatic-restart metadata.
+
+## Python strategies and fifteen presets
+
+Select any of the eight player tabs, choose a preset, press **Load preset into editor**, edit the complete `decide(state)` source, and press **Save and apply**. Execution occurs only in that player's independent OS process. **Restore slot preset** restores that slot's own default rather than forcing every slot to Hunter.
+
+| Preset | Distinct behavior |
 | --- | --- |
 | Aggressive Hunter | Chase the nearest enemy and fire whenever ready |
 | Bullet Dodger | Prioritize closest-approach bullet evasion |
-| Hit and Run | Retreat when close and advance when safe |
+| Hit and Run | Retreat at close range and advance when safe |
 | Orbit Sniper | Circle the nearest target while firing |
 | Random Explorer | Change direction periodically |
-| Sentinel | Hold position and fire at the nearest enemy |
+| Sentinel | Hold position and fire |
+| Patient Ambusher | Wait for a close opening, then commit |
+| Alternating Flanker | Use changing diagonal approach paths |
+| Perimeter Patrol | Patrol a safe inner perimeter |
+| Weakness Brawler | Focus the lowest-HP ordinary player |
+| Long-range Sniper | Maintain a 280–430px firing band |
+| Survival Evader | Dodge predicted bullet paths and escape wall damage |
+| Wounded Berserker | Zigzag while healthy and charge when injured |
+| Ammo Quartermaster | Conserve finite rounds and disengage at low ammo |
+| Kill-leader Avenger | Prioritize the current kill leader |
 
-The client compiles and caches the selected source, then uses it as its main decision function. Autopilot and firing switches still apply. Run trusted code only: execution happens inside that player's independent client process, not in the C++ engine. An external `--module` file remains responsible for its own logic.
+The corresponding source files are real modules under `presets/`. The C++ server reads their complete contents for `GET /api/strategies`; no decision-tree interpreter exists.
 
-## Match rules
+## Match rules and audio
 
-**Match parameters** below the code editor configures the live engine without resetting scores:
+The parameter panel configures match duration, tick interval, HP, movement, bullets, ammunition, wall damage, and the fortress. Values are validated and persisted in `config/match.json`.
 
-- Match duration and Tick interval;
-- Maximum HP and movement speed;
-- Bullet speed, firing cooldown, and bullet damage;
-- `Bullets per tank`: 0–999 rounds; firing is rejected at zero;
-- `Unlimited ammo`: never decrement ammo and display `∞`;
-- `Wall damage / second`: continuous time-based HP loss while touching or approaching a wall or map boundary;
-- `Wall damage range`: the proximity distance that activates damage, even when the tank is stationary.
+The fortress is excluded from connected-client counts, living-player elimination, winners, permanent rankings, and settlement-history player lists. If no ordinary player survives, the result is a draw. Wall rectangles are generated with clearance so they cannot overlap.
 
-The current values persist in `config/match.json`. Ammo is included in snapshots and replays. Wall contact is also highlighted in the Canvas renderer.
+**Audio on/off** controls both effects and a continuous 104 BPM synthesized music loop. A browser requires an initial pointer gesture before audio starts; no external audio file or service is needed.
 
-## Spectator entry
+## Rankings and settlement history
 
-Use **Spectator view** in the top bar or open `/spectator`. This page contains only the match, standings, and status. It never displays match or strategy controls. Its `/ws/spectator` channel is read-only on the server, so forged `CONTROL` messages are ignored.
+`data/stats.json` stores matches, wins, losses, win rate, kills, and deaths by player name. `data/history.json` stores the latest 30 matches, newest first, with timestamp, winner, reason, frame count, duration, and each entrant's final statistics. Renaming transfers both career and historical names. The fortress never appears as a player.
+
+`GET /api/rankings` returns:
+
+```json
+{
+  "permanent": true,
+  "identity": "name",
+  "players": [],
+  "history": []
+}
+```
+
+Both datasets survive server restarts. They are outside the public mount and excluded from source control.
+
+## Replays and spectators
+
+Completed matches write `replays/replay-TIMESTAMP.json` and `replays/latest.json`. **Watch replay** loads the latest authoritative frames and supports pause, seeking, and exit. Replaying never controls the live engine.
+
+Open `/spectator` for a read-only audience view. The server ignores every control message on `/ws/spectator`; hiding buttons is not the only protection.
 
 ## Custom AI code
 
-Ask another model to write a single Python file exporting:
+A custom module exports:
 
 ```python
 def decide(state: dict) -> dict:
-    ...
+    return {"move": "STAY", "fire": False, "target_id": None}
 ```
 
-Use `docs/PROMPTS.md` for the copy-paste prompt and return contract. Then run that file in its own process:
+Run trusted code in a matching hosted client:
 
 ```bash
 .venv/bin/python -m clients.mock --name GPT --module /absolute/path/to/gpt_strategy.py
 ```
 
-The name must match one of the server's `--names`. Transport, registration, frame IDs, deep copying, fallback actions, and reconnection are already implemented.
+The host handles registration, active/standby assignment, frame IDs, deep copying, fallback actions, and reconnection. Use `docs/PROMPTS.md` for generation/review prompts and `docs/PROTOCOL.md` for exact messages.
 
 ## Test
 
 ```bash
-make test
+make unit
+PYTHON=.venv/bin/python make integration
+.venv/bin/python -m unittest tests.test_client
 ```
 
-To select the Python used by the integration test:
-
-```bash
-make test PYTHON=.venv/bin/python
-```
-
-Optional real-browser verification requires Playwright and a running server on port 8000:
+With the server running, optional real-browser verification is:
 
 ```bash
 .venv/bin/python -m pip install playwright
@@ -135,38 +150,23 @@ Optional real-browser verification requires Playwright and a running server on p
 .venv/bin/python tests/browser.py
 ```
 
+The integration suite uses an isolated temporary configuration/data directory. Browser tests exercise the running server and restore default entrants, parameters, and edited slot strategies afterward; permanent match records remain appended.
+
 ## Project structure
 
 ```text
-arena/engine.cpp / arena.hpp  C++ physics, validation, state, and replay
-arena/server.cpp / server.hpp Asio timer, WebSocket transport, controls, and strategies
-arena/main.cpp                C++ server CLI
-clients/mock.py               Reconnecting client and Python code executor
-clients/launch.py             Independent process launcher
-presets/                      Six complete Python strategy source files
-public/                       Static Canvas viewer, strategy panel, and read-only spectator page
-third_party/                  Vendored WebSocket++, Asio, and nlohmann/json
-tests/                        C++, integration, and browser tests
-docs/PROTOCOL.md              Message-by-message protocol
-docs/PROMPTS.md               Copy-paste prompts for other AI models
+arena/engine.cpp / arena.hpp  Physics, validation, state, and replay
+arena/server.cpp / server.hpp Eight carriers, active roster, timers, HTTP, WebSocket
+arena/stats.cpp / stats.hpp   Permanent rankings and recent settlement archive
+arena/presets.cpp             Fifteen-file preset catalogue
+clients/mock.py               Reconnecting client and trusted Python executor
+clients/launch.py             Eight independent processes
+config/roster.json            Hosted names and active 2–8 player subset
+presets/                      Fifteen complete Python strategy files
+public/                       Control room, continuous audio, spectator page, manual
+tests/                        C++, Python, integration, and browser tests
+docs/                         Protocol and external-model prompts
 ```
-
-## Tuning
-
-```bash
-./build/tank-server \
-  --tick-ms 50 --match-seconds 90 \
-  --bullet-speed 340 --cooldown 0.55 \
-  --names GPT,Claude,Gemini,DeepSeek
-```
-
-The engine is the only authority. Do not add physics or win-condition logic to the browser.
-
-## Renaming and permanent rankings
-
-Use **Player name** and **Rename player** beside the preset selector. Renaming preserves the tank ID and current WebSocket connection, updates the client for future reconnects, and moves its code and existing ranking history to the new name.
-
-`data/stats.json` permanently stores matches, wins, losses, win rate, kills, and deaths by **player name**. It is updated once at each match settlement and survives server restarts. It is outside the public mount and excluded from source control. The Multi-match rankings table refreshes automatically after a match.
 
 ## Docker
 
@@ -175,8 +175,8 @@ docker build -t tank-arena .
 docker run --rm -p 8000:8000 tank-arena
 ```
 
-The container builds the C++ server, installs the Python client dependency, and starts the server plus all four AI clients as separate processes. Open the viewer and press Start when the competitors are connected.
+The container starts the C++ server and all eight Python clients as separate processes, with automatic start and ten-second restart enabled.
 
 ## License
 
-MIT. The game art is generated by Canvas code and the sound is synthesized at runtime. Vendored third-party licenses are included in `third_party/`.
+MIT. Art is generated by Canvas and music/effects are synthesized with Web Audio. Vendored third-party licenses are included in `third_party/`.

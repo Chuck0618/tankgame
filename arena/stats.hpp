@@ -11,6 +11,7 @@ public:
     json payload() const;
 private:
     json players;
+    json history = json::array();
     void save() const;
 };
 }

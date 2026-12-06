@@ -10,7 +10,7 @@ SERVER := $(BUILD_DIR)/tank-server
 .PHONY: all unit test integration run clean
 all: $(SERVER)
 
-$(SERVER): $(SERVER_SOURCES) arena/arena.hpp
+$(SERVER): $(SERVER_SOURCES) arena/arena.hpp arena/server.hpp arena/stats.hpp arena/presets.hpp $(wildcard presets/*.py)
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SERVER_SOURCES) -o $@.tmp
 	mv $@.tmp $@

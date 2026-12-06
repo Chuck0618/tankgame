@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0c141c">
-  <meta name="description" content="A process-isolated AI strategy arena with an authoritative C++ engine and Canvas spectator view.">
+  <meta name="description" content="Eight hosted Python clients, an authoritative C++ tank engine, automatic matches, and permanent arena history.">
   <title>Tank Arena — AI Strategy Battle</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230c141c'/%3E%3Cpath d='M13 25h38v24H13zM20 16h24v12H20zM32 18V8' fill='%23ff8054' stroke='%23ff8054' stroke-width='4'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
@@ -20,9 +20,13 @@
   </header>
 
   <main class="app-shell">
-    <section class="match-heading" aria-label="Match status">
-      <div><span class="eyebrow">LIVE SIMULATION</span><h1>Code is the driver.<br>Physics is the judge.</h1></div>
-      <div class="match-metrics"><div><span>TIME LEFT</span><strong id="timeLeft">90.0</strong></div><div><span>FRAME</span><strong id="frameId">0</strong></div><div><span>ENGINE</span><strong>20 TPS</strong></div></div>
+    <section class="match-heading" aria-label="Client connections and match status">
+      <div class="client-overview">
+        <div class="client-overview-heading"><div><span class="eyebrow">CLIENT CONNECTIONS</span><h1>Player server status</h1></div><strong id="connectionSummary">0 / 8 clients connected</strong></div>
+        <div class="connection-roster" id="connectionRoster" aria-live="polite"></div>
+        <p>All eight Python clients are hosted here. Active entrants and standby clients are shown separately; the fortress is never counted.</p>
+      </div>
+      <div class="match-metrics"><div><span>TIME LEFT</span><strong id="timeLeft">90.0</strong></div><div><span>FRAME</span><strong id="frameId">0</strong></div><div><span>ENGINE</span><strong id="engineRate">20 TPS</strong></div></div>
     </section>
 
     <div class="arena-layout">
@@ -30,24 +34,34 @@
         <div class="canvas-wrap" id="canvasWrap">
           <canvas id="arena" aria-label="Top-down tank battle rendered from authoritative snapshots"></canvas>
           <div class="arena-overlay" id="overlay">
-            <span class="overlay-kicker" id="overlayKicker">READY FOR COMPETITORS</span>
-            <h2 id="overlayTitle">Waiting for the arena</h2>
-            <p id="overlayText">Connect at least two AI clients, then start the authoritative simulation.</p>
-            <div class="connection-summary" id="connectionSummary">0 / 4 clients connected</div>
-            <div class="connection-roster" id="connectionRoster"></div>
-            <button class="button primary" id="overlayStartBtn" type="button">Start match <span aria-hidden="true">→</span></button>
+            <span class="overlay-kicker" id="overlayKicker">CONNECTING TO THE ARENA</span>
+            <h2 id="overlayTitle">Waiting for the engine</h2>
+            <p id="overlayText">Selected players start automatically as soon as their clients are online.</p>
+            <div class="winner-showcase" id="winnerShowcase" hidden>
+              <svg class="winner-vehicle" id="winnerVehicle" viewBox="0 0 180 110" role="img" aria-label="Winning tank">
+                <g class="winner-tank-body"><rect x="24" y="28" width="102" height="55" rx="13"/><rect class="track" x="16" y="20" width="118" height="16" rx="8"/><rect class="track" x="16" y="72" width="118" height="16" rx="8"/><circle cx="70" cy="55" r="22"/><path class="turret" d="M70 55 L151 55"/></g>
+              </svg>
+              <div class="winner-name" id="winnerName">Winner</div>
+              <div class="winner-caption">AUTHORITATIVE WINNER</div>
+            </div>
+            <section class="settlement-history" id="settlementHistory" aria-label="Settlement history" hidden>
+              <div><h3>Career records · current entrants</h3><div class="settlement-records" id="settlementRecords"></div></div>
+              <div><h3>Recent settlements</h3><ol class="settlement-matches" id="matchHistory"></ol></div>
+            </section>
+            <div class="restart-countdown" id="restartCountdown" hidden>Next match in <strong id="restartSeconds">10.0</strong>s · same entrants, new random map</div>
+            <button class="button primary" id="overlayStartBtn" type="button">Restart now <span aria-hidden="true">→</span></button>
           </div>
           <div class="replay-badge" id="replayBadge" hidden>REPLAY PLAYBACK</div>
         </div>
         <div class="control-deck">
           <div class="control-group">
-            <button class="button primary" id="startBtn" type="button">Start</button>
+            <button class="button primary" id="startBtn" type="button">Start now</button>
             <button class="button" id="pauseBtn" type="button">Pause</button>
             <button class="button" id="restartBtn" type="button">Restart</button>
           </div>
           <div class="control-group secondary-controls">
             <button class="button" id="replayBtn" type="button">Watch replay</button>
-            <button class="button icon-button" id="muteBtn" type="button" aria-pressed="false" aria-label="Mute sound">Sound on</button>
+            <button class="button icon-button" id="muteBtn" type="button" aria-pressed="false" aria-label="Mute music and effects">Audio on</button>
           </div>
         </div>
         <div class="replay-controls" id="replayControls" hidden>
@@ -71,8 +85,14 @@
       </aside>
     </div>
 
+    <section class="participant-panel" aria-label="Match participants">
+      <div class="participant-heading"><div><span class="eyebrow">MATCH ENTRY</span><h2>Choose the actual participants</h2><p>Select 2–8 hosted players. Applying the entry list starts a fresh match; inactive clients remain connected on standby and keep their Python code.</p></div><strong id="participantCount">4 selected</strong></div>
+      <div class="participant-grid" id="participantGrid"></div>
+      <div class="participant-actions"><button class="button primary" id="applyPlayersBtn" type="button">Apply players &amp; restart</button><button class="button" id="resetPlayersBtn" type="button">Select first four</button><span id="participantStatus" role="status">Changes apply to a fresh match; standby clients stay online.</span></div>
+    </section>
+
     <section class="strategy-panel" aria-label="Python player strategies">
-      <div class="strategy-heading"><div><span class="eyebrow">PYTHON STRATEGIES</span><h2>Player code</h2><p>Every player is driven by its own Python code. Load a preset, edit it, then save to apply immediately.</p></div><span class="strategy-live">LIVE CLIENT UPDATE</span></div>
+      <div class="strategy-heading"><div><span class="eyebrow">PYTHON STRATEGIES · 15 PRESETS</span><h2>Player code</h2><p>The server carries connections and judges physics. Each player's real behavior comes from its independent Python <code>decide(state)</code> code.</p></div><span class="strategy-live">LIVE CLIENT UPDATE</span></div>
       <div class="player-tabs" id="playerTabs" role="group" aria-label="Select player"></div>
       <div class="strategy-workbench">
         <div class="strategy-switches">
@@ -84,7 +104,7 @@
           <button class="button" id="renamePlayerBtn" type="button">Rename player</button>
         </div>
         <div class="strategy-code-wrap" id="strategyCodeWrap"><label for="strategyCode">Python strategy · this code is the player's main decision logic</label><textarea id="strategyCode" spellcheck="false" aria-label="Python strategy code"></textarea><p>Run trusted code only. Execution occurs in the selected player's independent client process.</p></div>
-        <div class="strategy-actions"><button class="button primary" id="saveStrategyBtn" type="button">Save and apply</button><button class="button" id="resetStrategyBtn" type="button">Restore Hunter preset</button><span id="strategyStatus" role="status">Loading strategy data…</span></div>
+        <div class="strategy-actions"><button class="button primary" id="saveStrategyBtn" type="button">Save and apply</button><button class="button" id="resetStrategyBtn" type="button">Restore slot preset</button><span id="strategyStatus" role="status">Loading strategy data…</span></div>
       </div>
     </section>
 
@@ -101,18 +121,23 @@
         <label>Bullets per tank<input id="ammoLimit" type="number" min="0" max="999" step="1" value="30"></label>
         <label>Wall damage / second<input id="wallDamageRate" type="number" min="0" max="100" step="0.5" value="5"></label>
         <label>Wall damage range<input id="wallDamageRange" type="number" min="0" max="150" step="1" value="20"></label>
+        <label>Fortress HP<input id="fortressHp" type="number" min="100" max="100000" step="100" value="10000"></label>
+        <label>Fortress burst cooldown<input id="fortressCooldown" type="number" min="0.05" max="5" step="0.05" value="0.28"></label>
+        <label class="infinite-label"><input id="fortressEnabled" type="checkbox"> Central fortress</label>
         <label class="infinite-label"><input id="ammoInfinite" type="checkbox"> Unlimited ammo</label>
       </div>
       <div class="match-settings-actions"><button class="button primary" id="saveSettingsBtn" type="button">Apply parameters</button><button class="button" id="resetSettingsBtn" type="button">Reset parameters</button><span id="settingsStatus" role="status"></span></div>
     </section>
 
-    <section class="rankings-panel" aria-label="Permanent player rankings">
+    <section class="rankings-panel" aria-label="Permanent player rankings and match history">
       <div class="section-heading"><div><span class="eyebrow">PERMANENT RECORDS</span><h2>Multi-match rankings</h2></div><span>IDENTITY: PLAYER NAME</span></div>
       <div class="rankings-table"><table><thead><tr><th>Rank</th><th>Player</th><th>Matches</th><th>Win rate</th><th>Wins</th><th>Losses</th><th>Kills</th><th>Deaths</th></tr></thead><tbody id="rankingsBody"></tbody></table></div>
-      <p class="rankings-note">Stored permanently by player name, not by a client process or tank ID. Renaming transfers the existing record.</p>
+      <p class="rankings-note">Stored permanently by player name, not by a client process or tank ID. Renaming transfers the existing record. The fortress is excluded.</p>
+      <div class="section-heading history-heading"><div><span class="eyebrow">SETTLEMENT ARCHIVE</span><h2>Recent match history</h2></div><span>LAST 30 MATCHES</span></div>
+      <div class="rankings-table"><table><thead><tr><th>Finished</th><th>Winner</th><th>Reason</th><th>Players</th><th>Frames</th><th>Duration</th></tr></thead><tbody id="historyBody"></tbody></table></div>
     </section>
 
-    <footer class="footer"><span>PYTHON AUTHORITY · WEBSOCKET JSON · CANVAS VIEWER</span><span>AI code runs in separate OS processes.</span></footer>
+    <footer class="footer"><span>PYTHON PLAYERS · C++ AUTHORITY · WEBSOCKET JSON · CANVAS VIEWER</span><span>Eight hosted clients · automatic ten-second settlement interval.</span></footer>
   </main>
   <div class="toast" id="toast" role="status" hidden></div>
 </body>

@@ -21,9 +21,9 @@ def main() -> None:
         roster = Path(__file__).resolve().parents[1] / 'config' / 'roster.json'
         try:
             saved = json.loads(roster.read_text()).get('names', [])
-            names_arg = ','.join(saved) if saved else 'GPT,Claude,Gemini,DeepSeek'
+            names_arg = ','.join(saved) if saved else 'GPT,Claude,Gemini,DeepSeek,Qwen,Kimi,Grok,Copilot'
         except (OSError, ValueError):
-            names_arg = 'GPT,Claude,Gemini,DeepSeek'
+            names_arg = 'GPT,Claude,Gemini,DeepSeek,Qwen,Kimi,Grok,Copilot'
     processes = []
     try:
         for name in names_arg.split(","):
