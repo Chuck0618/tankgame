@@ -13,11 +13,11 @@ The complete manual is **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**. The d
 - Random rectangular walls with enforced non-overlap and safe random spawn positions
 - Optional central fortress with independent HP, inactivity targeting, three-round spreads, and wall-penetrating ammunition; it is terrain, never a player or winner
 - Finite/unlimited ammunition and elapsed-time wall-proximity damage, including stationary tanks
-- Fifteen complete, editable Python presets with distinct targeting, movement, evasion, range, and ammo policies
+- Fifteen complete, editable Python presets with distinct targeting, movement, evasion, range, and ammo policies; every preset now proactively avoids walls and prioritizes escape from active wall damage
 - Live player-code editor, preset loading, always-on autopilot/firing, slot-specific reset, and renaming
 - Persistent name-keyed rankings, player-colored win-rate row bands, and a newest-first archive of the latest 30 settlements
 - Settlement overlay with winner, current entrants' career records, recent matches, and restart countdown
-- Continuous synthesized background music in addition to event effects; browser-gesture unlock and persistent mute
+- Two continuous synthesized background tracks—original **Pulse** and new **Overdrive**—with instant switching, browser-gesture unlock, persistent track choice, and persistent mute
 - Canvas interpolation, exact turret/bullet bearings, shared control-room/spectator particles, coordinate-positioned wall-impact sparks, replay playback/seeking, and aspect-preserving mobile rendering with centered letterboxing
 - Separate `/spectator` page and server-enforced read-only `/ws/spectator` channel
 - C++ unit, Python preset, eight-process integration, real auto-restart, and real-browser tests
@@ -84,7 +84,7 @@ Select any of the eight player tabs, choose a preset, press **Load preset into e
 | Ammo Quartermaster | Conserve finite rounds and disengage at low ammo |
 | Kill-leader Avenger | Prioritize the current kill leader |
 
-The corresponding source files are real modules under `presets/`. The C++ server reads their complete contents for `GET /api/strategies`; no decision-tree interpreter exists.
+The corresponding source files are real modules under `presets/`. Every module includes visible-wall and boundary repulsion within 72px, with priority escape when `me.wall_touching` is true, while preserving its distinctive combat behavior. The C++ server reads their complete contents for `GET /api/strategies`; no decision-tree interpreter exists.
 
 ## Match rules and audio
 
@@ -92,7 +92,7 @@ The parameter panel configures match duration, tick interval, HP, movement, bull
 
 The fortress is excluded from connected-client counts, living-player elimination, winners, permanent rankings, and settlement-history player lists. If no ordinary player survives, the result is a draw. Wall rectangles are generated with clearance so they cannot overlap.
 
-**Audio on/off** controls both effects and a continuous 104 BPM synthesized music loop. A browser requires an initial pointer gesture before audio starts; no external audio file or service is needed.
+**Audio on/off** controls effects and the continuous synthesized soundtrack. **Music: Pulse / Overdrive** switches between the original 104 BPM loop and the new 126 BPM battle composition with layered bass, melody, and percussion. A browser requires an initial pointer gesture before audio starts; no external audio file or service is needed.
 
 ## Rankings and settlement history
 

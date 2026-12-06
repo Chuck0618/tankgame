@@ -108,3 +108,5 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 .spectator-records{margin-top:20px}
 .spectator-records .rankings-table{max-width:100%;overflow-x:auto}
+
+@media(max-width:520px){.secondary-controls{flex-wrap:wrap}.secondary-controls .button{min-width:0}}

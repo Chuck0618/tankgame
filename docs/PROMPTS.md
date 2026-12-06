@@ -38,7 +38,7 @@ Coordinate system and state:
 - state["walls"] contains non-overlapping rectangles with x, y, w, h. Walls are randomized on every reset. The server handles collision and wall sliding; your strategy may still avoid visible walls.
 - Directions: N=(0,-1), NE=(1,-1), E=(1,0), SE=(1,1), S=(0,1), SW=(-1,1), W=(-1,0), NW=(-1,-1), STAY=(0,0). Diagonal speed is normalized by the engine.
 
-Write a robust strategy that selects a living target, moves intentionally, attempts to dodge bullets whose closest approach is near me, and fires only when legal. Prefer clear, testable code over a long or clever implementation. Return only the complete Python file.
+Write a robust strategy that selects a living target, moves intentionally, attempts to dodge bullets whose closest approach is near me, and fires only when legal. Use state["walls"], map dimensions, and me["wall_touching"] to avoid wall-proximity damage: steer away before contact and prioritize leaving the area when wall_touching is true, without mutating state. Prefer clear, testable code over a long or clever implementation. Return only the complete Python file.
 ```
 
 ## Review or repair prompt

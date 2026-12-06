@@ -7,11 +7,27 @@ export class ArenaAudio {
     this.nextNoteTime = 0;
     this.step = 0;
     this.muted = this.readMuted();
+    this.track = this.readTrack();
   }
 
   readMuted() {
     try { return localStorage.getItem('tankArena.muted') === 'true'; }
     catch { return false; }
+  }
+
+  readTrack() {
+    try { return localStorage.getItem('tankArena.musicTrack') === 'overdrive' ? 'overdrive' : 'pulse'; }
+    catch { return 'pulse'; }
+  }
+
+  trackLabel() { return this.track === 'overdrive' ? 'Overdrive' : 'Pulse'; }
+
+  cycleTrack() {
+    this.track = this.track === 'pulse' ? 'overdrive' : 'pulse';
+    try { localStorage.setItem('tankArena.musicTrack', this.track); } catch { /* Optional storage. */ }
+    this.step = 0;
+    if (this.context) this.nextNoteTime = this.context.currentTime + .06;
+    return this.track;
   }
 
   async unlock() {
@@ -62,31 +78,45 @@ export class ArenaAudio {
 
   scheduleMusic() {
     if (!this.isMusicPlaying()) return;
-    // A quiet, deterministic 16-step synth loop at 104 BPM. Notes are scheduled
-    // ahead on the audio clock, so rendering and network jitter do not stop it.
-    const bass = [55, 55, 65.406, 55, 73.416, 65.406, 49, 51.913];
-    const melody = [220, 261.626, 329.628, 293.665, 261.626, 196, 246.942, 293.665,
-                    220, 329.628, 391.995, 329.628, 293.665, 261.626, 246.942, 196];
-    const eighth = 60 / 104 / 2;
+    // Two continuous compositions share the audio-clock scheduler. Overdrive is
+    // the new 126 BPM battle track; Pulse preserves the original 104 BPM loop.
+    const overdrive = this.track === 'overdrive';
+    const bass = overdrive
+      ? [55, 65.406, 82.407, 73.416, 55, 98, 82.407, 65.406]
+      : [55, 55, 65.406, 55, 73.416, 65.406, 49, 51.913];
+    const melody = overdrive
+      ? [220, 329.628, 440, 391.995, 493.883, 440, 329.628, 391.995,
+         261.626, 391.995, 523.251, 493.883, 440, 391.995, 329.628, 293.665]
+      : [220, 261.626, 329.628, 293.665, 261.626, 196, 246.942, 293.665,
+         220, 329.628, 391.995, 329.628, 293.665, 261.626, 246.942, 196];
+    const eighth = 60 / (overdrive ? 126 : 104) / 2;
     while (this.nextNoteTime < this.context.currentTime + .3) {
       const index = this.step % melody.length;
       if (this.step % 2 === 0) {
-        this.musicNote(bass[(this.step / 2) % bass.length], this.nextNoteTime, eighth * 1.65, .065, 'triangle');
+        this.musicNote(bass[(this.step / 2) % bass.length], this.nextNoteTime, eighth * 1.65,
+          overdrive ? .075 : .065, 'triangle');
       }
-      this.musicNote(melody[index], this.nextNoteTime, eighth * .72, .026, index % 4 === 0 ? 'sine' : 'triangle');
+      this.musicNote(melody[index], this.nextNoteTime, eighth * .72,
+        overdrive ? .031 : .026, index % 4 === 0 ? 'sine' : 'triangle');
       if (index % 4 === 2) {
         this.musicNote(melody[index] * 2, this.nextNoteTime + eighth * .45, eighth * .35, .012, 'sine');
+      }
+      if (overdrive && index % 4 === 0) {
+        this.musicNote(105, this.nextNoteTime, .12, .08, 'sine', 42);
+      } else if (overdrive && index % 4 === 2) {
+        this.musicNote(170, this.nextNoteTime, .09, .035, 'sawtooth', 85);
       }
       this.nextNoteTime += eighth;
       this.step += 1;
     }
   }
 
-  musicNote(frequency, start, duration, volume, type) {
+  musicNote(frequency, start, duration, volume, type, endFrequency = null) {
     const oscillator = this.context.createOscillator();
     const gain = this.context.createGain();
     oscillator.type = type;
     oscillator.frequency.setValueAtTime(frequency, start);
+    if (endFrequency) oscillator.frequency.exponentialRampToValueAtTime(endFrequency, start + duration);
     gain.gain.setValueAtTime(.0001, start);
     gain.gain.exponentialRampToValueAtTime(volume, start + .025);
     gain.gain.exponentialRampToValueAtTime(.0001, start + duration);

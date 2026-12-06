@@ -1,3 +1,4 @@
+import math
 """Approach on a diagonal flank instead of driving straight at a target."""
 
 def _direction(dx, dy):
@@ -18,5 +19,55 @@ def decide(state):
     sign = 1 if (state.get("frame_id", 0) // 140) % 2 == 0 else -1
     # Mostly lateral motion with a small closing component.
     move = _direction(-dy * sign + dx * .22, dx * sign + dy * .22)
-    return {"move": move, "fire": bool(me.get("cooldown_ready")),
+    return {"move": wall_escape(state) or move, "fire": bool(me.get("cooldown_ready")),
             "target_id": target["id"]}
+
+
+# Wall safety is local to this preset: react to visible geometry before damage,
+# and give an active wall-damage warning priority over the normal movement style.
+def wall_direction(dx, dy):
+    if abs(dx) < 1e-9 and abs(dy) < 1e-9:
+        return "STAY"
+    if abs(dx) > 2.2 * abs(dy):
+        return "E" if dx > 0 else "W"
+    if abs(dy) > 2.2 * abs(dx):
+        return "S" if dy > 0 else "N"
+    return ("S" if dy > 0 else "N") + ("E" if dx > 0 else "W")
+
+
+def wall_escape(state):
+    me = state.get("me", {})
+    if not me.get("alive"):
+        return None
+    x, y = me.get("x", 0), me.get("y", 0)
+    width, height = state.get("map_width", 960), state.get("map_height", 600)
+    margin = 72.0
+    warning = bool(me.get("wall_touching"))
+    rx = ry = 0.0
+    # Repulsion from the four damage-active map boundaries.
+    if x < margin: rx += (margin - x) / margin
+    if x > width - margin: rx -= (x - (width - margin)) / margin
+    if y < margin: ry += (margin - y) / margin
+    if y > height - margin: ry -= (y - (height - margin)) / margin
+    for wall in state.get("walls", []):
+        wx, wy, ww, wh = wall["x"], wall["y"], wall["w"], wall["h"]
+        cx = min(max(x, wx), wx + ww)
+        cy = min(max(y, wy), wy + wh)
+        dx, dy = x - cx, y - cy
+        distance = math.hypot(dx, dy)
+        if distance >= margin:
+            continue
+        if distance > 1e-9:
+            weight = (margin - distance) / margin
+            rx += dx / distance * weight
+            ry += dy / distance * weight
+        else:
+            # Defensive fallback for a center exactly level with a rectangle.
+            exits = [(abs(x - wx), -1.0, 0.0), (abs(wx + ww - x), 1.0, 0.0),
+                     (abs(y - wy), 0.0, -1.0), (abs(wy + wh - y), 0.0, 1.0)]
+            _distance, dx, dy = min(exits, key=lambda item: item[0])
+            rx += 2 * dx; ry += 2 * dy
+    if warning and abs(rx) + abs(ry) < 1e-9:
+        rx, ry = width / 2 - x, height / 2 - y
+    direction = wall_direction(rx, ry)
+    return None if direction == "STAY" else direction

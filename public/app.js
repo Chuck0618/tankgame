@@ -339,12 +339,20 @@ function updateAudio() {
   $('muteBtn').textContent = audio.muted ? 'Audio off' : 'Audio on';
   $('muteBtn').setAttribute('aria-pressed', String(audio.muted));
   $('muteBtn').setAttribute('aria-label', audio.muted ? 'Enable music and effects' : 'Mute music and effects');
+  $('musicTrackBtn').textContent = `Music: ${audio.trackLabel()}`;
+  $('musicTrackBtn').setAttribute('aria-label', `Background music ${audio.trackLabel()}; switch track`);
 }
 
 $('startBtn').addEventListener('click', () => sendControl('start'));
 $('overlayStartBtn').addEventListener('click', () => sendControl(lastLive?.status === 'ended' ? 'restart' : 'start'));
 $('pauseBtn').addEventListener('click', () => sendControl('pause'));
 $('restartBtn').addEventListener('click', () => sendControl('restart'));
+$('musicTrackBtn').addEventListener('click', async () => {
+  await audio.unlock();
+  audio.cycleTrack();
+  updateAudio();
+  toast(`Background music: ${audio.trackLabel()}.`);
+});
 $('replayBtn').addEventListener('click', loadReplay);
 $('exitReplayBtn').addEventListener('click', exitReplay);
 $('replayPlayBtn').addEventListener('click', () => {
@@ -636,6 +644,7 @@ window.__arenaProbe = () => ({
   status: (replayData ? replayData.snapshots[replayIndex] : lastLive)?.status,
   frame: (replayData ? replayData.snapshots[replayIndex] : lastLive)?.frame_id,
   muted: audio.muted, musicPlaying: audio.isMusicPlaying(), musicStep: audio.step,
+  musicTrack: audio.track,
   replayIndex, replayPlaying,
   tankCount: lastLive?.tanks.length || 0,
   effectCount: renderer.effects.length,

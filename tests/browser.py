@@ -162,7 +162,14 @@ with sync_playwright() as p:
         page.locator('#muteBtn').click()
         page.wait_for_function('window.__arenaProbe().muted===false && window.__arenaProbe().musicPlaying===true')
         page.wait_for_function('window.__arenaProbe().musicStep>=4')
-        print('Continuous background music starts, advances, and mutes with effects')
+        assert probe()['musicTrack'] == 'pulse'
+        page.locator('#musicTrackBtn').click()
+        page.wait_for_function("window.__arenaProbe().musicTrack==='overdrive' && window.__arenaProbe().musicPlaying===true")
+        page.wait_for_function('window.__arenaProbe().musicStep>=2')
+        assert 'Overdrive' in page.locator('#musicTrackBtn').inner_text()
+        page.locator('#musicTrackBtn').click()
+        page.wait_for_function("window.__arenaProbe().musicTrack==='pulse' && window.__arenaProbe().musicPlaying===true")
+        print('Continuous Pulse/Overdrive music starts, advances, switches, and mutes with effects')
 
         # Exercise finite/unlimited ammo, live parameters, fortress, pause, and random restart.
         page.locator('#ammoLimit').fill('2')
@@ -288,8 +295,17 @@ with sync_playwright() as p:
         # The read-only page must run the same visual-event pipeline as the control room.
         page.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_HIT')", timeout=60000)
         spectator.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_HIT')", timeout=60000)
+        # Wall-aware AI may prevent all natural damage. Enlarge the hazard band
+        # deliberately to verify the shared visual pipeline without relying on bad play.
+        page.locator('#wallDamageRange').fill('150')
+        page.locator('#saveSettingsBtn').click()
+        page.wait_for_function('window.__arenaProbe().settings.wall_damage_range===150')
+        page.locator('#restartBtn').click()
         page.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_DAMAGE')", timeout=60000)
         spectator.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_DAMAGE')", timeout=60000)
+        with page.expect_response(lambda r: r.url.endswith('/api/settings') and r.request.method == 'POST'):
+            page.locator('#resetSettingsBtn').click()
+        page.wait_for_function('window.__arenaProbe().settings.wall_damage_range===20')
         spectator.wait_for_function("window.__arenaProbe().status==='ended' && window.__arenaProbe().settlementVisible", timeout=120000)
         assert_career_rows(spectator)
         spectator_tanks = spectator.evaluate('window.__arenaProbe().tanks')

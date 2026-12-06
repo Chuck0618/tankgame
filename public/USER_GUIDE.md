@@ -50,7 +50,7 @@ Each preset is a real `.py` file under `presets/` in the project root. The C++ s
 | `presets/quartermaster.py` | `quartermaster` | Ammo Quartermaster: conserve finite rounds and disengage at low ammo |
 | `presets/avenger.py` | `avenger` | Kill-leader Avenger: hunt the current kill leader |
 
-Every file is self-contained and exports `decide(state)`. The eight default slots use Hunter, Dodger, Hit and Run, Orbit, Random, Sentinel, Ambusher, and Flanker respectively. You can edit the files directly, copy them, or load them through the control panel and edit the code there.
+Every file is self-contained and exports `decide(state)`. All fifteen presets include proactive visible-wall and boundary avoidance within 72px; an active `me.wall_touching` warning takes priority over ordinary chasing, patrol, sniping, or retreat movement. The eight default slots use Hunter, Dodger, Hit and Run, Orbit, Random, Sentinel, Ambusher, and Flanker respectively. You can edit the files directly, copy them, or load them through the control panel and edit the code there.
 
 The server returns the file contents in `GET /api/strategies`, under the `presets` array. Each preset object contains `id`, `label`, `description`, and the complete `code` string.
 
@@ -128,7 +128,7 @@ Under **Match entry**, select any 2–8 of the eight hosted players and click **
 
 No preparation click is required in the default configuration. After settlement, the overlay displays a ten-second countdown, career records for the current entrants, and up to four recent settlements. **Restart now** skips the remaining delay. A manual **Restart** uses the same active entry list and creates a new map.
 
-The **Audio** button controls both event effects and a continuous synthesized 104 BPM background-music loop. Browsers require a user gesture before audio can start; the first pointer interaction unlocks it. The mute choice persists in browser `localStorage`.
+The **Audio** button controls both event effects and continuous synthesized background music. **Music: Pulse / Overdrive** switches between the original 104 BPM composition and the new 126 BPM battle track with layered bass, melody, and percussion. Browsers require a user gesture before audio can start; the first pointer interaction unlocks it. Mute state and track choice persist in browser `localStorage`.
 
 The C++ engine generates a new rectangular-wall map and new spawn positions on every reset. Wall rectangles have a ten-pixel generation gap and cannot overlap. Spawns avoid walls and use at least 90px of initial separation when space permits. When the fortress is enabled, wall generation and spawn selection preserve a central safety area. Map geometry and positions are included in snapshots and replays.
 
@@ -170,7 +170,7 @@ The parameter panel applies changes to the current C++ engine and writes `config
 | Fortress HP | `fortress_hp` | 10000 | 100–100000 | Independent fortress health; not clamped to ordinary maximum HP |
 | Fortress burst cooldown | `fortress_cooldown` | 0.28 | 0.05–5 | Seconds between three-round fortress spreads |
 
-A tank does not need to move into a wall to take damage. Being inside the configured proximity range is enough.
+A tank does not need to move into a wall to take damage. Being inside the configured proximity range is enough. Every supplied Python preset now steers away from visible walls and map boundaries within 72px and prioritizes escape when `wall_touching` becomes true. Custom strategies should implement equivalent behavior if they use different tactics.
 
 ### Random maps and central fortress
 
@@ -576,7 +576,7 @@ To test a public deployment:
 ARENA_URL=https://huchq.cn:10004 python3 tests/browser.py
 ```
 
-The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous music advancement and mute, replay export, match controls, spectator read-only behavior, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, win-rate band widths without a W column, permanently enabled autopilot/firing, read-only spectator settlement, matching full ranking/history tables and settlement refresh, and automatic hide, uniform X/Y Canvas scaling with centered letterboxing, 320–430px layouts, high-DPR displays, and mobile overflow.
+The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous Pulse/Overdrive music advancement, track switching and mute, replay export, match controls, spectator read-only behavior, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, win-rate band widths without a W column, permanently enabled autopilot/firing, read-only spectator settlement, matching full ranking/history tables and settlement refresh, and automatic hide, uniform X/Y Canvas scaling with centered letterboxing, 320–430px layouts, high-DPR displays, and mobile overflow.
 
 ## 12. Troubleshooting
 

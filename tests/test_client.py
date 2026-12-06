@@ -43,6 +43,20 @@ class ClientCodeTests(unittest.TestCase):
                 safe = run_strategy(dead, {"code": source, "enabled": True, "fire": True})
                 self.assertFalse(safe["fire"])
 
+                # Every style must leave an active wall-damage area, not chase through it.
+                hazard = state()
+                hazard["me"].update(x=100, y=100, wall_touching=True)
+                hazard["walls"] = [{"x": 115, "y": 0, "w": 20, "h": 600}]
+                avoided = run_strategy(hazard, {"code": source, "enabled": True, "fire": True})
+                self.assertEqual(avoided["move"], "W")
+
+                # Proactive boundary avoidance works before the first damage tick.
+                boundary = state()
+                boundary["me"].update(x=30, y=100, wall_touching=False)
+                boundary["walls"] = []
+                avoided = run_strategy(boundary, {"code": source, "enabled": True, "fire": True})
+                self.assertEqual(avoided["move"], "E")
+
     def test_disabled_autopilot_uses_fallback(self):
         source = '''def decide(state):
     return {"move": "E", "fire": True, "target_id": "T2"}
