@@ -522,7 +522,7 @@ Each entry includes:
 
 Renaming transfers the record and historical participant names to the new name. The API refuses to merge a name with a different existing history. Clearing either file while the server is running does not clear its in-memory data; restart the service if deliberately resetting the permanent record, and back up both files first.
 
-The spectator page exposes the current match only. Permanent rankings are shown in the control room's **Multi-match rankings** section. The engine-controlled Central Fortress is deliberately excluded from these records.
+The spectator page exposes the live match and the same complete **Multi-match rankings** and newest-first **Recent match history** tables as the control room. Both tables refresh after every settlement. The engine-controlled Central Fortress is deliberately excluded from these records.
 
 ## 9. Replay files
 
@@ -553,7 +553,7 @@ Open `/spectator`, or use the **Spectator view** link in the control-room header
 https://huchq.cn:10004/spectator
 ```
 
-It contains no start, pause, restart, strategy, parameter, or rename controls. Its `/ws/spectator` channel is also marked read-only on the server, so forged `CONTROL` messages are ignored. The spectator page uses the same `ArenaRenderer.addEvents` pipeline as the control room, including muzzle particles, wall-damage particles, destruction effects, and coordinate-positioned wall-impact sparks. At settlement it displays a read-only overlay with the authoritative winner or draw, settlement reason and frame count, each current entrant's career wins/win rate/matches, and the automatic-restart countdown. The overlay hides when the fresh match starts, and no control button is added.
+It contains no start, pause, restart, strategy, parameter, or rename controls. Its `/ws/spectator` channel is also marked read-only on the server, so forged `CONTROL` messages are ignored. The spectator page uses the same `ArenaRenderer.addEvents` pipeline as the control room, including muzzle particles, wall-damage particles, destruction effects, and coordinate-positioned wall-impact sparks. Below the arena it includes the full permanent rankings and latest-30-match history tables from `/api/rankings`. At settlement it refreshes both tables and displays a read-only overlay with the authoritative winner or draw, settlement reason and frame count, each current entrant's career wins/win rate/matches, and the automatic-restart countdown. The overlay hides when the fresh match starts, and no control button is added.
 
 ## 11. Testing and verification
 
@@ -576,7 +576,7 @@ To test a public deployment:
 ARENA_URL=https://huchq.cn:10004 python3 tests/browser.py
 ```
 
-The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous music advancement and mute, replay export, match controls, spectator read-only behavior, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, win-rate band widths without a W column, permanently enabled autopilot/firing, read-only spectator settlement and automatic hide, uniform X/Y Canvas scaling with centered letterboxing, 320–430px layouts, high-DPR displays, and mobile overflow.
+The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous music advancement and mute, replay export, match controls, spectator read-only behavior, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, win-rate band widths without a W column, permanently enabled autopilot/firing, read-only spectator settlement, matching full ranking/history tables and settlement refresh, and automatic hide, uniform X/Y Canvas scaling with centered letterboxing, 320–430px layouts, high-DPR displays, and mobile overflow.
 
 ## 12. Troubleshooting
 

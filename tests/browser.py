@@ -296,6 +296,13 @@ with sync_playwright() as p:
         entrants = [tank for tank in spectator_tanks if not tank['fortress']]
         assert spectator.locator('#spectatorCareer .settlement-record').count() == len(entrants)
         assert spectator.locator('#spectatorSettlement button').count() == 0
+        spectator.wait_for_function('window.__arenaProbe().history.length>=1')
+        spectator_records = spectator.evaluate('window.__arenaProbe().rankings')
+        assert spectator.locator('#rankingsBody tr').count() == len(spectator_records)
+        assert spectator.locator('#historyBody tr').count() == len(spectator.evaluate('window.__arenaProbe().history'))
+        assert spectator.locator('.spectator-records').is_visible()
+        assert 'Multi-match rankings' in spectator.locator('.spectator-records').inner_text()
+        assert 'Recent match history' in spectator.locator('.spectator-records').inner_text()
         if any(tank['alive'] for tank in entrants):
             assert spectator.locator('#spectatorWinnerShowcase').is_visible()
         spectator.screenshot(path=str(OUT / 'spectator.png'), full_page=True)

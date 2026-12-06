@@ -105,3 +105,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @media(prefers-reduced-motion:reduce){.standing::before{transition:none}}
 
 .strategy-switches .strategy-always-on{display:flex;align-items:center;min-height:44px;color:var(--lime);font-size:11px;letter-spacing:.03em}
+
+.spectator-records{margin-top:20px}
+.spectator-records .rankings-table{max-width:100%;overflow-x:auto}

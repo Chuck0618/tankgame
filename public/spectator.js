@@ -84,12 +84,43 @@ function renderSettlement(snapshot) {
   renderCareer(snapshot);
 }
 
+function historyTime(stamp) {
+  const date = new Date(stamp);
+  return Number.isNaN(date.getTime()) ? 'Unknown time' : date.toLocaleString();
+}
+
+function renderArchive() {
+  const body = $('rankingsBody'); body.replaceChildren();
+  for (const [index, player] of (rankingsData.players || []).entries()) {
+    const row = document.createElement('tr');
+    for (const value of [index + 1, player.name, player.matches,
+      `${Math.round(player.win_rate * 100)}%`, player.wins, player.losses, player.kills, player.deaths]) {
+      const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
+    }
+    body.append(row);
+  }
+  const historyBody = $('historyBody'); historyBody.replaceChildren();
+  if (!rankingsData.history?.length) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td'); cell.colSpan = 6; cell.textContent = 'No completed matches have been archived yet.'; row.append(cell); historyBody.append(row);
+  }
+  for (const match of rankingsData.history || []) {
+    const row = document.createElement('tr');
+    const players = match.players || [];
+    const values = [historyTime(match.ended_at), match.winner_name || 'Draw', match.reason,
+      `${players.length}: ${players.map(player => player.name).join(', ')}`, match.frames, `${Number(match.duration_seconds).toFixed(1)}s`];
+    for (const value of values) { const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell); }
+    historyBody.append(row);
+  }
+}
+
 async function loadRankings() {
   try {
     const response = await fetch('/api/rankings', {cache: 'no-store'});
     if (!response.ok) return;
     rankingsData = await response.json();
     if (!Array.isArray(rankingsData.history)) rankingsData.history = [];
+    renderArchive();
     if (latest) { renderStandings(latest); renderSettlement(latest); }
   } catch { /* The live match remains usable if the archive is temporarily unavailable. */ }
 }
@@ -134,6 +165,7 @@ window.__arenaProbe = () => ({ready: Boolean(window.__ARENA_READY__), status: la
   effectCount: renderer.effects.length, seenEffects: [...renderer.seenEffects],
   activeEffects: [...new Set(renderer.effects.map(effect => effect.kind))],
   walls: latest?.walls || [], tanks: latest?.tanks || [], rankings: rankingsData.players,
+  history: rankingsData.history || [],
   settlementVisible: Boolean(latest?.status === 'ended' && !$('spectatorSettlement').hidden)});
 function frame(now) { renderer.draw(now); requestAnimationFrame(frame); }
 loadRankings(); connect(); requestAnimationFrame(frame);
