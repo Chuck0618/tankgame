@@ -49,7 +49,11 @@ class ClientCodeTests(unittest.TestCase):
                 only_fortress = state()
                 only_fortress["enemies"] = [with_fortress["enemies"][0]]
                 safe = run_strategy(only_fortress, {"code": source, "enabled": True, "fire": True})
-                self.assertEqual(safe, {"move": "STAY", "fire": False, "target_id": None})
+                self.assertEqual(safe, {"move": "W", "fire": False, "target_id": None})
+                distant_fortress = state()
+                distant_fortress["enemies"] = [dict(with_fortress["enemies"][0], x=400, y=400, distance=424)]
+                distant = run_strategy(distant_fortress, {"code": source, "enabled": True, "fire": True})
+                self.assertEqual(distant, {"move": "STAY", "fire": False, "target_id": None})
                 incoming = state()
                 incoming["bullets"] = [{"id": 1, "x": 50, "y": 100, "vx": 200,
                                         "vy": 0, "owner_id": "FORT", "ignore_walls": True}]

@@ -137,9 +137,49 @@ def fortress_dodge(state):
     return fortress_direction(best[1], best[2])
 
 
+# Avoid the fortress body as a lethal 40px collision obstacle. This is separate
+# from target selection and from closest-approach bullet evasion.
+def fortress_body_avoidance(state):
+    me = state.get("me", {})
+    if not me.get("alive"):
+        return None
+    fortress = None
+    for enemy in state.get("enemies", []):
+        if enemy.get("alive") and enemy.get("fortress"):
+            distance = math.hypot(me["x"] - enemy["x"], me["y"] - enemy["y"])
+            if distance < 95 and (fortress is None or distance < fortress[0]):
+                fortress = (distance, enemy)
+    if fortress is None:
+        return None
+    distance, fort = fortress
+    width, height = state.get("map_width", 960), state.get("map_height", 600)
+    best_move, best_distance = None, distance
+    for dx, dy in [(-1, -1), (0, -1), (1, -1), (-1, 0),
+                   (1, 0), (-1, 1), (0, 1), (1, 1)]:
+        scale = math.sqrt(.5) if dx and dy else 1
+        point = {"x": me["x"] + dx * scale * 70, "y": me["y"] + dy * scale * 70}
+        if not 25 <= point["x"] <= width - 25 or not 25 <= point["y"] <= height - 25:
+            continue
+        blocked = any(wall["x"] - 18 < point["x"] < wall["x"] + wall["w"] + 18 and
+                      wall["y"] - 18 < point["y"] < wall["y"] + wall["h"] + 18
+                      for wall in state.get("walls", []))
+        if blocked:
+            continue
+        future = math.hypot(point["x"] - fort["x"], point["y"] - fort["y"])
+        if future > best_distance:
+            best_move, best_distance = (dx, dy), future
+    if best_move is not None:
+        return fortress_direction(*best_move)
+    dx, dy = me["x"] - fort["x"], me["y"] - fort["y"]
+    if abs(dx) + abs(dy) < 1e-9:
+        dx = 1 if state.get("frame_id", 0) % 2 == 0 else -1
+        dy = 1 if state.get("frame_id", 0) % 3 == 0 else -1
+    return fortress_direction(dx, dy)
+
+
 def decide(state):
     action = _combat_decide(state)
-    dodge = fortress_dodge(state)
+    dodge = fortress_body_avoidance(state) or fortress_dodge(state)
     if dodge:
         action = dict(action)
         action["move"] = dodge
