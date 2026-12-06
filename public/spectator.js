@@ -10,6 +10,14 @@ let delay = 400;
 let lastEventFrame = 0;
 let rankingsData = {players: [], history: []};
 let historyRevision = null;
+let standingsRenderKey = '';
+let careerRenderKey = '';
+
+function setText(id, value) {
+  const element = $(id);
+  const text = String(value);
+  if (element.textContent !== text) element.textContent = text;
+}
 
 function recordFor(name) {
   return rankingsData.players.find(player => player.name === name) || null;
@@ -24,11 +32,20 @@ function processVisualEvents(snapshot) {
 }
 
 function renderStandings(snapshot) {
-  const standings = $('standings'); standings.replaceChildren();
+  const standings = $('standings');
   const players = snapshot.tanks.filter(tank => !tank.fortress);
   const sorted = [...players].sort((a, b) => Number(b.alive) - Number(a.alive) || b.kills - a.kills || b.hp - a.hp);
   const fortress = snapshot.tanks.find(tank => tank.fortress);
   if (fortress) sorted.push(fortress);
+  setText('aliveCount', `${players.filter(tank => tank.alive).length} players alive`);
+  const renderKey = JSON.stringify(sorted.map(tank => {
+    const record = recordFor(tank.name);
+    return [tank.id, tank.name, tank.alive, tank.fortress, tank.connected, tank.kills, tank.hp,
+      tank.ammo, tank.ammo_infinite, record?.wins, record?.win_rate];
+  }));
+  if (renderKey === standingsRenderKey) return;
+  standingsRenderKey = renderKey;
+  standings.replaceChildren();
   for (const tank of sorted) {
     const row = document.createElement('div');
     row.className = 'standing' + (tank.alive ? '' : ' dead') + (tank.fortress ? ' fortress-row' : '');
@@ -52,10 +69,12 @@ function renderStandings(snapshot) {
     const ammo = document.createElement('span'); ammo.textContent = tank.ammo_infinite ? '∞' : tank.ammo;
     row.append(name, kills, hp, ammo); standings.append(row);
   }
-  $('aliveCount').textContent = `${players.filter(tank => tank.alive).length} players alive`;
 }
 
 function renderCareer(snapshot) {
+  const key = JSON.stringify([snapshot.frame_id, snapshot.result, rankingsData.players]);
+  if (key === careerRenderKey) return;
+  careerRenderKey = key;
   const career = $('spectatorCareer'); career.replaceChildren();
   for (const tank of snapshot.tanks.filter(tank => !tank.fortress)) {
     const record = recordFor(tank.name);
@@ -76,15 +95,15 @@ function renderSettlement(snapshot) {
   $('spectatorSettlement').hidden = !ended;
   if (!ended) return;
   const winnerName = snapshot.result?.winner_name;
-  $('spectatorResultTitle').textContent = winnerName ? `${winnerName} wins` : 'Match drawn';
-  $('spectatorResultMeta').textContent = `${snapshot.result?.reason || 'complete'} · ${snapshot.frame_id} authoritative frames · permanent records`;
-  $('spectatorRestartSeconds').textContent = Number(snapshot.restart_in ?? 10).toFixed(1);
+  setText('spectatorResultTitle', winnerName ? `${winnerName} wins` : 'Match drawn');
+  setText('spectatorResultMeta', `${snapshot.result?.reason || 'complete'} · ${snapshot.frame_id} authoritative frames · permanent records`);
+  setText('spectatorRestartSeconds', Number(snapshot.restart_in ?? 10).toFixed(1));
   $('spectatorWinnerShowcase').hidden = !snapshot.result?.winner_id;
   if (snapshot.result?.winner_id) {
     const winner = snapshot.tanks.find(tank => tank.id === snapshot.result.winner_id);
     const color = COLORS[Math.max(0, snapshot.tanks.indexOf(winner)) % COLORS.length];
     $('spectatorWinnerShowcase').style.setProperty('--winner-color', color);
-    $('spectatorWinnerName').textContent = winnerName;
+    setText('spectatorWinnerName', winnerName);
     $('spectatorWinnerVehicle').setAttribute('aria-label', `Winning tank: ${winnerName}`);
   }
   renderCareer(snapshot);
@@ -142,12 +161,12 @@ function render(snapshot) {
   }
   renderer.setSnapshot(snapshot);
   processVisualEvents(snapshot);
-  $('timeLeft').textContent = snapshot.time_left.toFixed(1);
-  $('frameId').textContent = snapshot.frame_id;
-  $('matchStatus').textContent = snapshot.status === 'ended'
+  setText('timeLeft', snapshot.time_left.toFixed(1));
+  setText('frameId', snapshot.frame_id);
+  setText('matchStatus', snapshot.status === 'ended'
     ? `Match complete · ${snapshot.result?.winner_name ? snapshot.result.winner_name + ' wins' : 'draw'} · next match in ${Number(snapshot.restart_in ?? 10).toFixed(1)}s`
     : snapshot.status === 'waiting' ? 'Waiting for selected clients · automatic start'
-    : snapshot.status === 'paused' ? 'Match paused' : 'Live match';
+    : snapshot.status === 'paused' ? 'Match paused' : 'Live match');
   renderStandings(snapshot);
   renderSettlement(snapshot);
   if (snapshot.status === 'ended' && previousStatus !== 'ended') loadRankings();

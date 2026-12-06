@@ -24,6 +24,7 @@ private:
     Engine engine;
     server_t server;
     asio::io_service io;
+    asio::thread_pool replay_pool{1};
     asio::steady_timer timer;
     std::string public_root;
     bool auto_start, broadcast_started = false;
@@ -47,6 +48,7 @@ private:
     void on_message(handle handle, server_t::message_ptr message);
     void on_http(handle handle);
     void send_json(handle handle, const json &message, bool state = false);
+    void send_text(handle handle, const std::string &message, bool state = false);
     void publish(const json &snapshot);
     void control(const json &message);
     void accept_action(handle source, const json &message);

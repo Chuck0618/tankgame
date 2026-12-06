@@ -16,6 +16,15 @@ let lastEventFrame = 0;
 let toastTimer = 0;
 let reconnectDelay = 400;
 let connected = false;
+let standingsRenderKey = '';
+let connectionRenderKey = '';
+let playerConnectionKey = '';
+
+function setText(id, value) {
+  const element = $(id);
+  const text = String(value);
+  if (element.textContent !== text) element.textContent = text;
+}
 
 function toast(message) {
   clearTimeout(toastTimer);
@@ -73,11 +82,19 @@ function processEvents(snapshot) {
 
 function renderStandings(snapshot) {
   const standings = $('standings');
-  standings.replaceChildren();
   const players = snapshot.tanks.filter(tank => !tank.fortress);
   const sorted = [...players].sort((a, b) => Number(b.alive) - Number(a.alive) || b.kills - a.kills || b.hp - a.hp);
   const fortress = snapshot.tanks.find(tank => tank.fortress);
   if (fortress) sorted.push(fortress);
+  setText('aliveCount', `${players.filter(tank => tank.alive).length} players alive`);
+  const renderKey = JSON.stringify(sorted.map(tank => {
+    const record = rankingsData.players.find(player => player.name === tank.name);
+    return [tank.id, tank.name, tank.alive, tank.fortress, tank.connected, tank.kills, tank.hp,
+      tank.ammo, tank.ammo_infinite, tank.last_action, record?.wins, record?.win_rate];
+  }));
+  if (renderKey === standingsRenderKey) return;
+  standingsRenderKey = renderKey;
+  standings.replaceChildren();
   for (const tank of sorted) {
     const row = document.createElement('div');
     row.className = 'standing' + (tank.alive ? '' : ' dead') + (tank.fortress ? ' fortress-row' : '');
@@ -107,14 +124,16 @@ function renderStandings(snapshot) {
     const action = document.createElement('span'); action.className = 'action'; action.textContent = tank.fortress ? 'ENGINE' : tank.last_action;
     row.append(name, kills, hp, ammo, action); standings.append(row);
   }
-  $('aliveCount').textContent = `${players.filter(tank => tank.alive).length} players alive`;
 }
 
 function renderConnectionRoster(snapshot) {
   const roster = snapshot.roster || [];
   const connectedCount = roster.filter(player => player.connected).length;
   const activeCount = roster.filter(player => player.active).length;
-  $('connectionSummary').textContent = `${connectedCount} / ${roster.length} clients connected · ${activeCount} entered`;
+  setText('connectionSummary', `${connectedCount} / ${roster.length} clients connected · ${activeCount} entered`);
+  const key = JSON.stringify(roster);
+  if (key === connectionRenderKey) return;
+  connectionRenderKey = key;
   const container = $('connectionRoster');
   container.replaceChildren();
   for (const player of roster) {
@@ -128,7 +147,10 @@ function renderConnectionRoster(snapshot) {
   }
 }
 
-function updatePlayerConnections(snapshot) {
+function updatePlayerConnections(snapshot, force = false) {
+  const key = JSON.stringify((snapshot.roster || []).map(player => [player.name, player.connected, player.active]));
+  if (!force && key === playerConnectionKey) return;
+  playerConnectionKey = key;
   for (const button of document.querySelectorAll('.player-tab[data-player]')) {
     const player = snapshot.roster?.find(item => item.name === button.dataset.player);
     button.classList.toggle('online', Boolean(player?.connected));
@@ -142,7 +164,7 @@ let participantRosterKey = '';
 let participantsDirty = false;
 
 function updateParticipantCount() {
-  $('participantCount').textContent = `${participantSelection.size} selected`;
+  setText('participantCount', `${participantSelection.size} selected`);
   $('applyPlayersBtn').disabled = participantSelection.size < 2 || participantSelection.size > 8;
 }
 
@@ -185,22 +207,22 @@ function syncParticipantSelection(snapshot) {
 
 function updateUI(snapshot) {
   const connectionSnapshot = snapshot.roster ? snapshot : (lastLive || snapshot);
-  $('timeLeft').textContent = snapshot.time_left.toFixed(1);
-  $('frameId').textContent = snapshot.frame_id;
+  setText('timeLeft', snapshot.time_left.toFixed(1));
+  setText('frameId', snapshot.frame_id);
   renderStandings(snapshot);
   renderConnectionRoster(connectionSnapshot);
   updatePlayerConnections(connectionSnapshot);
   syncParticipantSelection(connectionSnapshot);
   if (connected) {
     const roster = connectionSnapshot.roster || [];
-    $('connectionText').textContent = `${roster.filter(player => player.connected).length}/${roster.length} hosted clients online`;
+    setText('connectionText', `${roster.filter(player => player.connected).length}/${roster.length} hosted clients online`);
   }
   const status = snapshot.status;
   const replaying = mode === 'replay';
   const roster = connectionSnapshot.roster || [];
   const active = roster.filter(player => player.active);
   const ready = active.length >= 2 && active.every(player => player.connected);
-  $('pauseBtn').textContent = status === 'paused' ? 'Resume' : 'Pause';
+  setText('pauseBtn', status === 'paused' ? 'Resume' : 'Pause');
   $('startBtn').disabled = replaying || status !== 'waiting' || !ready;
   $('pauseBtn').disabled = replaying || !['running', 'paused'].includes(status);
   $('restartBtn').disabled = replaying;
@@ -250,9 +272,9 @@ function updateUI(snapshot) {
     $('overlayText').textContent = `${snapshot.frame_id} authoritative frames · replay saved · career records and recent settlements below.`;
     $('overlayStartBtn').textContent = 'Restart now →';
   }
-  if (connected) $('statusLine').textContent = status === 'ended'
+  if (connected) setText('statusLine', status === 'ended'
     ? `Settlement saved · automatic restart in ${Number(snapshot.restart_in ?? 10).toFixed(1)} seconds`
-    : `Authoritative engine: ${status.toUpperCase()} · all actions validated by frame`;
+    : `Authoritative engine: ${status.toUpperCase()} · all actions validated by frame`);
 }
 
 function acceptSnapshot(snapshot) {
@@ -448,7 +470,7 @@ function renderPlayerTabs() {
     button.addEventListener('click', () => { selectedPlayer = name; renderPlayerTabs(); renderStrategyEditor(); if (lastLive) updatePlayerConnections(lastLive); });
     tabs.append(button);
   }
-  if (lastLive) updatePlayerConnections(lastLive);
+  if (lastLive) updatePlayerConnections(lastLive, true);
 }
 
 function renderStrategyEditor() {

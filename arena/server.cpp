@@ -479,12 +479,16 @@ bool ArenaServer::rename_player(const json &body, std::string &error) {
 }
 
 void ArenaServer::send_json(handle handle, const json &message, bool state) {
+    send_text(handle, message.dump(), state);
+}
+
+void ArenaServer::send_text(handle handle, const std::string &message, bool state) {
     auto connection = server.get_con_from_hdl(handle);
     if (!connection) return;
     // Drop stale state under pressure instead of blocking the game loop.
     if (state && connection->get_buffered_amount() > 256 * 1024) return;
     websocketpp::lib::error_code ec;
-    server.send(handle, message.dump(), websocketpp::frame::opcode::text, ec);
+    server.send(handle, message, websocketpp::frame::opcode::text, ec);
     if (ec) {
         std::cerr << "WebSocket send failed: " << ec.message() << '\n';
         server.close(handle, websocketpp::close::status::going_away, "send failure", ec);
@@ -492,8 +496,9 @@ void ArenaServer::send_json(handle handle, const json &message, bool state) {
 }
 
 void ArenaServer::publish(const json &snapshot) {
+    const std::string encoded = snapshot.dump();  // Serialize once for every viewer.
     for (const auto &[handle, peer] : peers) {
-        if (peer.role == Role::VIEWER) send_json(handle, snapshot, true);
+        if (peer.role == Role::VIEWER) send_text(handle, encoded, true);
     }
 }
 
@@ -740,13 +745,21 @@ void ArenaServer::on_http(handle handle) {
 
 void ArenaServer::save_replay() {
     if (engine.status != "ended" || replay_saved) return;
-    fs::create_directories("replays");
+    auto replay = engine.replay();  // One immutable snapshot, serialized off the game loop.
     const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
-    write_atomic("replays/replay-" + std::to_string(stamp) + ".json", engine.replay().dump());
-    write_atomic("replays/latest.json", engine.replay().dump());
     rankings.record_match(engine);
     ++history_revision;
     replay_saved = true;
+    asio::post(replay_pool, [replay = std::move(replay), stamp]() mutable {
+        try {
+            const std::string content = replay.dump();
+            fs::create_directories("replays");
+            write_atomic("replays/replay-" + std::to_string(stamp) + ".json", content);
+            write_atomic("replays/latest.json", content);
+        } catch (const std::exception &error) {
+            std::cerr << "Replay write failed: " << error.what() << '\n';
+        }
+    });
 }
 
 void ArenaServer::tick() {

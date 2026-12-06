@@ -168,6 +168,10 @@ With the server running, optional real-browser verification is:
 
 The integration suite uses an isolated temporary configuration/data directory. Browser tests exercise the running server and restore default entrants, parameters, and edited slot strategies afterward; permanent match records remain appended.
 
+## Performance implementation
+
+The viewer caches connection and standings DOM by their visible content, avoids rebuilding unchanged settlement records, and keeps Canvas interpolation separate from network delivery. The server serializes each viewer snapshot once for all connected viewers and uses bounded stale-state dropping. Completed replays are serialized and atomically written by a single background worker, so multi-megabyte replay I/O does not block the fixed-tick game loop.
+
 ## Project structure
 
 ```text

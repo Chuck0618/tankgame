@@ -4,7 +4,7 @@ The working copy is `/home/jingdong/apps/tank`. The public control room is `http
 
 ## Processes
 
-The C++17 server is compiled with `make all`. Python wheels required by `aiohttp` are extracted locally into `.runtime/`; `run.sh` adds that directory to `PYTHONPATH`. The launcher starts eight independent Python carriers: GPT, Claude, Gemini, DeepSeek, Qwen, Kimi, Grok, and Copilot. The first four enter by default; the panel or `/api/roster` selects any 2–8 without restarting carriers.
+The C++17 server is compiled with `make all`. A single background replay worker performs replay serialization and disk writes outside the fixed-tick game loop; viewer snapshots are serialized once per tick for all viewers. Python wheels required by `aiohttp` are extracted locally into `.runtime/`; `run.sh` adds that directory to `PYTHONPATH`. The launcher starts eight independent Python carriers: GPT, Claude, Gemini, DeepSeek, Qwen, Kimi, Grok, and Copilot. The first four enter by default; the panel or `/api/roster` selects any 2–8 without restarting carriers.
 
 There is no preparation phase. Automatic start is enabled by default. A completed match saves its replay and permanent records, displays settlement history for ten seconds, and resets to a fresh non-overlapping random map. Use `TANK_AUTO_START=0 bash start.sh` only when a manual Start command is preferred once all selected clients are online.
 
