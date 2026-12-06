@@ -287,8 +287,7 @@ document.addEventListener('keydown', event => {
 });
 
 let strategyPlayers = {};
-let strategyDefinitions = [];
-let strategyDefaultCode = '';
+let strategyPresets = [];
 let selectedPlayer = '';
 
 async function strategyRequest(body) {
@@ -300,13 +299,12 @@ async function strategyRequest(body) {
 }
 
 function renderPlayerTabs() {
-  const tabs = $('playerTabs');
-  tabs.replaceChildren();
+  const tabs = $('playerTabs'); tabs.replaceChildren();
   for (const name of Object.keys(strategyPlayers)) {
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'player-tab'; button.textContent = name;
-    button.setAttribute('aria-pressed', String(name === selectedPlayer));
     button.dataset.player = name;
+    button.setAttribute('aria-pressed', String(name === selectedPlayer));
     button.addEventListener('click', () => { selectedPlayer = name; renderPlayerTabs(); renderStrategyEditor(); });
     tabs.append(button);
   }
@@ -317,56 +315,24 @@ function renderStrategyEditor() {
   if (!config) return;
   $('strategyEnabled').checked = config.enabled !== false;
   $('strategyFire').checked = config.fire !== false;
-  const codeMode = config.mode === 'code';
-  $('strategyMode').value = codeMode ? 'code' : 'tree';
-  $('strategyNodeHead').hidden = codeMode;
-  $('strategyNodes').hidden = codeMode;
-  $('strategyCodeWrap').hidden = !codeMode;
-  if (codeMode) $('strategyCode').value = config.code || strategyDefaultCode;
-  const active = Array.isArray(config.nodes) ? config.nodes : [];
-  const activeSet = new Set(active);
-  const definitions = [
-    ...active.map(id => strategyDefinitions.find(item => item.id === id)).filter(Boolean),
-    ...strategyDefinitions.filter(item => !activeSet.has(item.id)),
-  ];
-  const container = $('strategyNodes'); container.replaceChildren();
-  definitions.forEach((definition, index) => {
-    const row = document.createElement('div');
-    row.className = 'strategy-node' + (activeSet.has(definition.id) ? '' : ' off');
-    row.dataset.id = definition.id;
-    const priority = document.createElement('span'); priority.className = 'strategy-priority';
-    priority.textContent = activeSet.has(definition.id) ? String(active.indexOf(definition.id) + 1).padStart(2, '0') : 'OFF';
-    const copy = document.createElement('label'); copy.className = 'strategy-node-copy';
-    const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = activeSet.has(definition.id);
-    checkbox.setAttribute('aria-label', `Enable ${definition.label}`);
-    checkbox.addEventListener('change', () => { row.classList.toggle('off', !checkbox.checked); });
-    const text = document.createElement('span');
-    const strong = document.createElement('strong'); strong.textContent = definition.label;
-    const small = document.createElement('small'); small.textContent = definition.description;
-    text.append(strong, small); copy.append(checkbox, text);
-    const buttons = document.createElement('div'); buttons.className = 'node-buttons';
-    for (const [label, direction] of [['↑', -1], ['↓', 1]]) {
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'button'; button.textContent = label;
-      button.setAttribute('aria-label', `${definition.label}: move ${direction < 0 ? 'up' : 'down'}`);
-      button.disabled = (direction < 0 && index === 0) || (direction > 0 && index === definitions.length - 1);
-      button.addEventListener('click', () => {
-        const sibling = direction < 0 ? row.previousElementSibling : row.nextElementSibling;
-        if (!sibling) return;
-        if (direction < 0) container.insertBefore(row, sibling); else container.insertBefore(sibling, row);
-      });
-      buttons.append(button);
-    }
-    row.append(priority, copy, buttons); container.append(row);
-  });
-  $('strategyStatus').textContent = 'Ready · changes apply to the live client after saving.';
+  $('strategyCode').value = config.code || '';
+  if (config.preset && [...$('strategyPreset').options].some(option => option.value === config.preset)) {
+    $('strategyPreset').value = config.preset;
+  }
+  $('strategyStatus').textContent = `${config.preset || 'Custom'} · Python decide(state) is active on this client.`;
 }
 
 async function loadStrategies() {
   try {
     const data = await strategyRequest();
     strategyPlayers = data.players || {};
-    strategyDefinitions = data.definitions || [];
-    strategyDefaultCode = data.default_code || '';
+    strategyPresets = data.presets || [];
+    const select = $('strategyPreset'); select.replaceChildren();
+    for (const preset of strategyPresets) {
+      const option = document.createElement('option'); option.value = preset.id;
+      option.textContent = preset.label;
+      select.append(option);
+    }
     if (!strategyPlayers[selectedPlayer]) selectedPlayer = Object.keys(strategyPlayers)[0] || '';
     renderPlayerTabs(); renderStrategyEditor();
   } catch (error) {
@@ -374,32 +340,27 @@ async function loadStrategies() {
   }
 }
 
-$('strategyMode').addEventListener('change', () => {
-  const codeMode = $('strategyMode').value === 'code';
-  $('strategyNodeHead').hidden = codeMode;
-  $('strategyNodes').hidden = codeMode;
-  $('strategyCodeWrap').hidden = !codeMode;
-  if (codeMode && !$('strategyCode').value.trim()) $('strategyCode').value = strategyDefaultCode;
-  $('strategyStatus').textContent = codeMode ? 'Python code will become the client\'s main strategy after saving.' : 'Behavior-tree mode selected.';
+$('loadPresetBtn').addEventListener('click', () => {
+  const preset = strategyPresets.find(item => item.id === $('strategyPreset').value);
+  if (!preset) return;
+  $('strategyCode').value = preset.code;
+  $('strategyStatus').textContent = `${preset.label} loaded into the editor. Save to apply it to the client.`;
 });
 
 $('saveStrategyBtn').addEventListener('click', async () => {
   if (!selectedPlayer) return;
   const button = $('saveStrategyBtn'); button.disabled = true;
-  const rows = [...$('strategyNodes').children];
   const config = {
-    mode: $('strategyMode').value,
     enabled: $('strategyEnabled').checked,
     fire: $('strategyFire').checked,
-    nodes: rows.filter(row => row.querySelector('input').checked).map(row => row.dataset.id),
+    code: $('strategyCode').value,
+    preset: $('strategyPreset').value,
   };
-  if (config.mode === 'code') config.code = $('strategyCode').value;
   try {
     const data = await strategyRequest({player: selectedPlayer, config});
-    strategyPlayers = data.players;
-    renderStrategyEditor();
-    $('strategyStatus').textContent = `Saved ${selectedPlayer} · live update sent.`;
-    toast(`${selectedPlayer} strategy updated.`);
+    strategyPlayers = data.players; renderStrategyEditor();
+    $('strategyStatus').textContent = `Saved ${selectedPlayer} · Python code sent to the client.`;
+    toast(`${selectedPlayer} code updated.`);
   } catch (error) {
     $('strategyStatus').textContent = `Save failed: ${error.message}`;
   } finally { button.disabled = false; }
@@ -409,18 +370,23 @@ $('resetStrategyBtn').addEventListener('click', async () => {
   if (!selectedPlayer) return;
   try {
     const data = await strategyRequest({player: selectedPlayer, reset: true});
-    strategyPlayers = data.players;
-    renderStrategyEditor();
-    $('strategyStatus').textContent = `${selectedPlayer} restored to the default tree.`;
+    strategyPlayers = data.players; renderStrategyEditor();
+    $('strategyStatus').textContent = `${selectedPlayer} restored to the Hunter preset.`;
   } catch (error) { $('strategyStatus').textContent = `Reset failed: ${error.message}`; }
 });
 
 let matchSettings = {};
+const parameterFields = {
+  matchSeconds: 'match_seconds', tickMs: 'tick_ms', maxHp: 'max_hp',
+  tankSpeed: 'tank_speed', bulletSpeed: 'bullet_speed', bulletCooldown: 'bullet_cooldown',
+  bulletDamage: 'bullet_damage', ammoLimit: 'ammo_limit', wallDamageRate: 'wall_damage_rate',
+};
 
 function renderMatchSettings() {
-  $('ammoLimit').value = matchSettings.ammo_limit ?? 30;
+  for (const [id, key] of Object.entries(parameterFields)) {
+    if (matchSettings[key] !== undefined) $(id).value = matchSettings[key];
+  }
   $('ammoInfinite').checked = Boolean(matchSettings.ammo_infinite);
-  $('wallDamageRate').value = matchSettings.wall_damage_rate ?? 5;
   $('ammoLimit').disabled = Boolean(matchSettings.ammo_infinite);
 }
 
@@ -429,23 +395,29 @@ async function loadMatchSettings() {
     const response = await fetch('/api/settings');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     matchSettings = await response.json(); renderMatchSettings();
-  } catch (error) { $('settingsStatus').textContent = `Rules load failed: ${error.message}`; }
+  } catch (error) { $('settingsStatus').textContent = `Parameter load failed: ${error.message}`; }
+}
+
+async function applyMatchSettings(body) {
+  const response = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  matchSettings = data; renderMatchSettings();
+  $('settingsStatus').textContent = 'Parameters applied to the live C++ engine.';
 }
 
 $('ammoInfinite').addEventListener('change', () => { $('ammoLimit').disabled = $('ammoInfinite').checked; });
 $('saveSettingsBtn').addEventListener('click', async () => {
   const button = $('saveSettingsBtn'); button.disabled = true;
-  const body = {ammo_limit: Number($('ammoLimit').value), ammo_infinite: $('ammoInfinite').checked,
-                wall_damage_rate: Number($('wallDamageRate').value)};
-  try {
-    const response = await fetch('/api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-    matchSettings = data; renderMatchSettings();
-    $('settingsStatus').textContent = 'Rules applied to the live engine.';
-    toast('Match rules updated.');
-  } catch (error) { $('settingsStatus').textContent = `Apply failed: ${error.message}`; }
+  const body = {ammo_infinite: $('ammoInfinite').checked};
+  for (const [id, key] of Object.entries(parameterFields)) body[key] = Number($(id).value);
+  try { await applyMatchSettings(body); toast('Match parameters updated.'); }
+  catch (error) { $('settingsStatus').textContent = `Apply failed: ${error.message}`; }
   finally { button.disabled = false; }
+});
+$('resetSettingsBtn').addEventListener('click', async () => {
+  try { await applyMatchSettings({reset: true}); toast('Default match parameters restored.'); }
+  catch (error) { $('settingsStatus').textContent = `Reset failed: ${error.message}`; }
 });
 
 window.__arenaProbe = () => ({

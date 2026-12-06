@@ -127,49 +127,44 @@ Every snapshot is recorded after physical settlement. The viewer fetches `/api/r
 
 `GET /api/health` reports the protocol, current frame, match status, connected AI count, and viewer count.
 
-## Live strategy configuration
+## Python strategies and presets
 
-`GET /api/strategies` returns the current player configurations and the available behavior-node definitions:
+`GET /api/strategies` returns player code configurations and six complete presets:
 
 ```json
 {
   "players": {
-    "GPT": {"enabled": true, "fire": true, "nodes": ["dodge", "random", "chase"]}
+    "GPT": {"enabled": true, "fire": true, "preset": "hunter", "code": "def decide(state): ..."}
   },
-  "definitions": []
+  "presets": []
 }
 ```
 
-To save a player's tree, the viewer sends an HTTP POST:
+Preset IDs are `hunter`, `dodger`, `hit-and-run`, `orbit`, `random`, and `sentinel`. Each preset contains a complete Python `decide(state)` implementation that can be edited after loading.
+
+Save a player's strategy with:
 
 ```json
 {
   "player": "GPT",
-  "config": {"enabled": true, "fire": false, "nodes": ["dodge", "stay"]}
+  "config": {
+    "enabled": true,
+    "fire": false,
+    "preset": "sentinel",
+    "code": "def decide(state):\n    return {\"move\":\"STAY\",\"fire\":False,\"target_id\":None}\n"
+  }
 }
 ```
 
-To restore the default tree for one player:
+Restore the Hunter preset with:
 
 ```json
 {"player":"GPT","reset":true}
 ```
 
-Allowed nodes are `dodge`, `keep_distance`, `chase`, `orbit`, `random`, and `stay`. The server requires unique node IDs and persists the configuration atomically to `config/strategies.json`.
+The server validates player names, booleans, known preset IDs, and code size (maximum 20000 bytes). Configuration is persisted atomically to `config/strategies.json` and sent immediately through `STRATEGY_CONFIG`. The same configuration is included in `WELCOME` for reconnecting clients.
 
-After a successful update, the server immediately sends the matching AI connection:
-
-```json
-{
-  "type": "STRATEGY_CONFIG",
-  "ai_name": "GPT",
-  "config": {"enabled": true, "fire": false, "nodes": ["dodge", "stay"]}
-}
-```
-
-The same configuration is included in `WELCOME` so a reconnecting client receives the latest tree. `enabled=false` disables the built-in autopilot. `fire=false` suppresses firing without disabling movement.
-
-These settings control the built-in behavior-tree client. A custom `--module` strategy owns its own decisions and is not replaced by this configuration.
+`enabled=false` disables the player's autopilot. `fire=false` suppresses firing without disabling movement. Every player uses Python code as its main strategy; there is no behavior-tree interpreter.
 
 ## Ammo, wall contact, and match settings
 
@@ -196,18 +191,3 @@ Additional event type:
 ## Read-only spectator channel
 
 `GET /spectator` serves the audience page. It uses `/ws/spectator`, which receives the same `GAME_SNAPSHOT` objects as the control viewer but contains no buttons or strategy panels. The server marks this role read-only and ignores every `CONTROL` message received on it. This is both a UI restriction and a server-side restriction.
-
-## Code mode
-
-A player's stored configuration may include:
-
-```json
-{
-  "mode": "code",
-  "enabled": true,
-  "fire": true,
-  "code": "def decide(state):\n    return {\"move\":\"STAY\",\"fire\":False,\"target_id\":None}\n"
-}
-```
-
-`mode` is `tree` or `code`. Code is limited to 20000 bytes and is delivered with `STRATEGY_CONFIG`. The selected independent Python client compiles and caches the source, then calls its `decide(state)` function as the main strategy. Panel `enabled` and `fire` switches still apply. Only trusted code should be accepted; execution occurs in that player's client process and never inside the C++ engine.

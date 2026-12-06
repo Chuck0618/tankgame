@@ -13,7 +13,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Launch independent Tank Arena AI processes")
     parser.add_argument("--server", default="ws://127.0.0.1:8000/ws/ai")
     parser.add_argument("--names", default="GPT,Claude,Gemini,DeepSeek")
-    parser.add_argument("--random-moves", action="store_true")
     args = parser.parse_args()
     processes = []
     try:
@@ -23,8 +22,6 @@ def main() -> None:
                 continue
             command = [sys.executable, "-m", "clients.mock", "--server", args.server,
                        "--name", name]
-            if args.random_moves:
-                command.append("--random-moves")
             processes.append((name, subprocess.Popen(command)))
             print(f"Started {name}: PID {processes[-1][1].pid}")
         while True:

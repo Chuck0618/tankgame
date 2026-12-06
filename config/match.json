@@ -1,5 +1,12 @@
 {
   "ammo_infinite": false,
   "ammo_limit": 30,
+  "bullet_cooldown": 0.55,
+  "bullet_damage": 25,
+  "bullet_speed": 340.0,
+  "match_seconds": 90.0,
+  "max_hp": 100,
+  "tank_speed": 125.0,
+  "tick_ms": 50,
   "wall_damage_rate": 5.0
 }

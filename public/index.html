@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0c141c">
-  <meta name="description" content="A process-isolated AI strategy arena with an authoritative Python engine and Canvas spectator view.">
+  <meta name="description" content="A process-isolated AI strategy arena with an authoritative C++ engine and Canvas spectator view.">
   <title>Tank Arena — AI Strategy Battle</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230c141c'/%3E%3Cpath d='M13 25h38v24H13zM20 16h24v12H20zM32 18V8' fill='%23ff8054' stroke='%23ff8054' stroke-width='4'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
@@ -71,31 +71,36 @@
       </aside>
     </div>
 
-    <section class="strategy-panel" aria-label="Player strategy tree controls">
-      <div class="strategy-heading"><div><span class="eyebrow">BEHAVIOR CONTROL</span><h2>Player strategy trees</h2><p>Enable nodes and arrange their evaluation order. Saving updates the matching client immediately.</p></div><span class="strategy-live">LIVE CLIENT UPDATE</span></div>
+    <section class="strategy-panel" aria-label="Python player strategies">
+      <div class="strategy-heading"><div><span class="eyebrow">PYTHON STRATEGIES</span><h2>Player code</h2><p>Every player is driven by its own Python code. Load a preset, edit it, then save to apply immediately.</p></div><span class="strategy-live">LIVE CLIENT UPDATE</span></div>
       <div class="player-tabs" id="playerTabs" role="group" aria-label="Select player"></div>
       <div class="strategy-workbench">
         <div class="strategy-switches">
           <label><input id="strategyEnabled" type="checkbox"> Autopilot enabled</label>
           <label><input id="strategyFire" type="checkbox"> Allow firing</label>
-          <label>Mode <select id="strategyMode"><option value="tree">Behavior tree</option><option value="code">Python code</option></select></label>
+          <label>Preset <select id="strategyPreset" aria-label="Python strategy preset"></select></label>
+          <button class="button" id="loadPresetBtn" type="button">Load preset into editor</button>
         </div>
-        <div class="strategy-node-head" id="strategyNodeHead"><span>Priority</span><span>Behavior node</span><span>Move</span></div>
-        <div class="strategy-nodes" id="strategyNodes"></div>
-        <div class="strategy-code-wrap" id="strategyCodeWrap" hidden><label for="strategyCode">Python strategy · the client uses this code as its main decision function</label><textarea id="strategyCode" spellcheck="false" aria-label="Python strategy code"></textarea><p>Run trusted code only. Execution occurs in the selected player's independent client process.</p></div>
-        <div class="strategy-actions"><button class="button primary" id="saveStrategyBtn" type="button">Save and apply</button><button class="button" id="resetStrategyBtn" type="button">Reset player</button><span id="strategyStatus" role="status">Loading strategy data…</span></div>
+        <div class="strategy-code-wrap" id="strategyCodeWrap"><label for="strategyCode">Python strategy · this code is the player's main decision logic</label><textarea id="strategyCode" spellcheck="false" aria-label="Python strategy code"></textarea><p>Run trusted code only. Execution occurs in the selected player's independent client process.</p></div>
+        <div class="strategy-actions"><button class="button primary" id="saveStrategyBtn" type="button">Save and apply</button><button class="button" id="resetStrategyBtn" type="button">Restore Hunter preset</button><span id="strategyStatus" role="status">Loading strategy data…</span></div>
       </div>
     </section>
 
-    <section class="match-settings" aria-label="Match rules">
-      <div><span class="eyebrow">MATCH RULES</span><h2>Ammo and wall contact</h2><p>Changes apply to the running simulation without resetting scores.</p></div>
-      <div class="match-settings-controls">
-        <label>Bullets per tank <input id="ammoLimit" type="number" min="0" max="999" step="1" value="30"></label>
+    <section class="match-settings" aria-label="Match parameters">
+      <div><span class="eyebrow">MATCH PARAMETERS</span><h2>Live simulation controls</h2><p>Validated changes apply to the current engine and persist for later matches.</p></div>
+      <div class="parameter-grid">
+        <label>Match seconds<input id="matchSeconds" type="number" min="1" max="600" step="1" value="90"></label>
+        <label>Tick milliseconds<input id="tickMs" type="number" min="10" max="1000" step="5" value="50"></label>
+        <label>Maximum HP<input id="maxHp" type="number" min="1" max="1000" step="1" value="100"></label>
+        <label>Movement speed<input id="tankSpeed" type="number" min="10" max="500" step="5" value="125"></label>
+        <label>Bullet speed<input id="bulletSpeed" type="number" min="20" max="2000" step="10" value="340"></label>
+        <label>Fire cooldown (s)<input id="bulletCooldown" type="number" min="0" max="10" step="0.05" value="0.55"></label>
+        <label>Bullet damage<input id="bulletDamage" type="number" min="1" max="100" step="1" value="25"></label>
+        <label>Bullets per tank<input id="ammoLimit" type="number" min="0" max="999" step="1" value="30"></label>
+        <label>Wall damage / second<input id="wallDamageRate" type="number" min="0" max="100" step="0.5" value="5"></label>
         <label class="infinite-label"><input id="ammoInfinite" type="checkbox"> Unlimited ammo</label>
-        <label>Wall damage / second <input id="wallDamageRate" type="number" min="0" max="100" step="0.5" value="5"></label>
-        <button class="button primary" id="saveSettingsBtn" type="button">Apply rules</button>
-        <span id="settingsStatus" role="status"></span>
       </div>
+      <div class="match-settings-actions"><button class="button primary" id="saveSettingsBtn" type="button">Apply parameters</button><button class="button" id="resetSettingsBtn" type="button">Reset parameters</button><span id="settingsStatus" role="status"></span></div>
     </section>
 
     <footer class="footer"><span>PYTHON AUTHORITY · WEBSOCKET JSON · CANVAS VIEWER</span><span>AI code runs in separate OS processes.</span></footer>

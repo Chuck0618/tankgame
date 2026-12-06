@@ -1,5 +1,5 @@
 import unittest
-from clients.mock import decide
+from clients.mock import run_strategy
 
 
 def state():
@@ -10,21 +10,27 @@ def state():
     }
 
 
-class ClientStrategyTests(unittest.TestCase):
-    def test_code_mode_uses_code_as_main_strategy(self):
+class ClientCodeTests(unittest.TestCase):
+    def test_python_code_is_the_main_strategy(self):
         source = '''def decide(state):
     return {"move": "STAY", "fire": False, "target_id": None}
 '''
-        result = decide(state(), strategy={"mode": "code", "code": source, "enabled": True, "fire": True})
+        result = run_strategy(state(), {"code": source, "enabled": True, "fire": True})
         self.assertEqual(result["move"], "STAY")
         self.assertFalse(result["fire"])
 
-    def test_tree_hold_position(self):
-        result = decide(state(), strategy={"mode": "tree", "nodes": ["stay"], "enabled": True, "fire": True})
-        self.assertEqual(result["move"], "STAY")
+    def test_fire_switch_is_respected(self):
+        source = '''def decide(state):
+    return {"move": "STAY", "fire": True, "target_id": "T2"}
+'''
+        result = run_strategy(state(), {"code": source, "enabled": True, "fire": False})
+        self.assertFalse(result["fire"])
 
     def test_disabled_autopilot_uses_fallback(self):
-        result = decide(state(), strategy={"mode": "tree", "nodes": ["chase"], "enabled": False})
+        source = '''def decide(state):
+    return {"move": "E", "fire": True, "target_id": "T2"}
+'''
+        result = run_strategy(state(), {"code": source, "enabled": False})
         self.assertEqual(result, {"move": "STAY", "fire": False, "target_id": None})
 
 

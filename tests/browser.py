@@ -25,45 +25,51 @@ with sync_playwright() as p:
     assert '4 / 4' in page.locator('#connectionSummary').inner_text()
     assert page.locator('.player-tab.online').count() == 4
     page.wait_for_function('window.__arenaProbe().selectedPlayer')
-    assert page.locator('.strategy-node').count() == 6
+    assert page.locator('.strategy-node').count() == 0
+    assert page.locator('#strategyMode').count() == 0
+    assert page.locator('#strategyPreset option').count() == 6
 
-    # Select Claude, disable firing, and leave only the hold-position node.
+    # Claude receives the Sentinel Python preset, then restores Hunter.
     page.get_by_role('button', name='Claude', exact=True).click()
+    page.select_option('#strategyPreset', 'sentinel')
+    page.locator('#loadPresetBtn').click()
+    assert 'def decide' in page.locator('#strategyCode').input_value()
     page.locator('#strategyFire').uncheck()
-    for box in page.locator('.strategy-node input').all():
-        box.uncheck()
-    page.locator('.strategy-node[data-id="stay"] input').check()
     page.locator('#saveStrategyBtn').click()
-    page.wait_for_function("window.__arenaProbe().strategy.fire===false && window.__arenaProbe().strategy.nodes.join(',')==='stay'")
+    page.wait_for_function("window.__arenaProbe().strategy.preset==='sentinel' && window.__arenaProbe().strategy.fire===false")
     page.locator('#resetStrategyBtn').click()
-    page.wait_for_function('window.__arenaProbe().strategy.fire===true')
+    page.wait_for_function("window.__arenaProbe().strategy.preset==='hunter' && window.__arenaProbe().strategy.fire===true")
 
-    # Reorder GPT's tree, save, and restore defaults.
+    # GPT's preset code is the client's main strategy and keeps it stationary.
     page.get_by_role('button', name='GPT', exact=True).click()
     page.locator('#resetStrategyBtn').click()
-    page.wait_for_function("window.__arenaProbe().strategy.nodes.join(',')==='dodge,random,chase'")
-    page.locator('.strategy-node[data-id="dodge"] .node-buttons button').nth(1).click()
+    page.wait_for_function("window.__arenaProbe().strategy.preset==='hunter'")
+    page.select_option('#strategyPreset', 'sentinel')
+    page.locator('#loadPresetBtn').click()
+    page.locator('#strategyCode').fill(page.locator('#strategyCode').input_value() + '\n# custom edit\n')
     page.locator('#saveStrategyBtn').click()
-    page.wait_for_function("window.__arenaProbe().strategy.nodes.join(',')==='random,dodge,chase'")
-    page.locator('#resetStrategyBtn').click()
-    page.wait_for_function("window.__arenaProbe().strategy.nodes.join(',')==='dodge,random,chase'")
-    # Code mode becomes the client's main strategy and keeps GPT stationary.
-    page.select_option('#strategyMode', 'code')
-    page.locator('#strategyCode').fill('def decide(state):\n    return {"move":"STAY","fire":False,"target_id":None}\n')
-    page.locator('#saveStrategyBtn').click()
-    page.wait_for_function("window.__arenaProbe().strategy.mode==='code'")
-    page.wait_for_timeout(250)  # Allow the client's STRATEGY_CONFIG message to arrive.
-    # Finite, unlimited, and restored ammo settings all apply through the API.
+    page.wait_for_function("window.__arenaProbe().strategy.preset==='sentinel' && window.__arenaProbe().strategy.code.includes('custom edit')")
+    page.wait_for_timeout(250)
+
+    # Exercise finite/unlimited ammo, then apply a short parameterized match.
     page.locator('#ammoLimit').fill('2')
     page.locator('#saveSettingsBtn').click()
     page.wait_for_function("window.__arenaProbe().settings.ammo_limit===2")
     page.locator('#ammoInfinite').check()
     page.locator('#saveSettingsBtn').click()
     page.wait_for_function("window.__arenaProbe().settings.ammo_infinite===true")
-    page.locator('#ammoInfinite').uncheck()
-    page.locator('#ammoLimit').fill('30')
+    with page.expect_response(lambda r: r.url.endswith('/api/settings') and r.request.method == 'POST'):
+        page.locator('#resetSettingsBtn').click()
+    page.wait_for_function("window.__arenaProbe().settings.max_hp===100")
+    page.locator('#matchSeconds').fill('4')
+    page.locator('#tickMs').fill('50')
+    page.locator('#maxHp').fill('120')
+    page.locator('#tankSpeed').fill('150')
+    page.locator('#bulletSpeed').fill('420')
+    page.locator('#bulletCooldown').fill('0.4')
+    page.locator('#bulletDamage').fill('20')
     page.locator('#saveSettingsBtn').click()
-    page.wait_for_function("window.__arenaProbe().settings.ammo_limit===30")
+    page.wait_for_function("window.__arenaProbe().settings.match_seconds===4 && window.__arenaProbe().settings.tank_speed===150 && window.__arenaProbe().settings.bullet_speed===420")
     page.screenshot(path=str(out / 'waiting.png'), full_page=True)
 
     before_start = probe()['positions']
@@ -71,8 +77,6 @@ with sync_playwright() as p:
     page.wait_for_function("window.__arenaProbe().status==='running'")
     page.wait_for_function('window.__arenaProbe().frame>12')
     assert probe()['positions']['GPT'] == before_start['GPT']
-    page.locator('#resetStrategyBtn').click()
-    page.wait_for_function("window.__arenaProbe().strategy.mode==='tree'")
     page.screenshot(path=str(out / 'gameplay.png'), full_page=True)
     page.locator('#pauseBtn').click()
     page.wait_for_function("window.__arenaProbe().status==='paused'")
@@ -94,6 +98,8 @@ with sync_playwright() as p:
     assert probe()['muted'] is False
     page.wait_for_function("window.__arenaProbe().status==='ended'", timeout=120000)
     page.screenshot(path=str(out / 'ended.png'), full_page=True)
+    page.locator('#resetSettingsBtn').click()
+    page.wait_for_function("window.__arenaProbe().settings.max_hp===100 && window.__arenaProbe().settings.match_seconds===90")
     page.locator('#replayBtn').click()
     page.wait_for_function("window.__arenaProbe().mode==='replay'")
     page.locator('#replayPlayBtn').click()

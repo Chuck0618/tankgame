@@ -3,7 +3,7 @@ PYTHON ?= python3
 CPPFLAGS := -Ithird_party -Ithird_party/asio -Ithird_party/websocketpp -Iarena
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -Wpedantic -pthread -DASIO_STANDALONE
 BUILD_DIR ?= build
-SERVER_SOURCES := arena/main.cpp arena/engine.cpp arena/server.cpp
+SERVER_SOURCES := arena/main.cpp arena/engine.cpp arena/server.cpp arena/presets.cpp
 ENGINE_TEST := $(BUILD_DIR)/engine-test
 SERVER := $(BUILD_DIR)/tank-server
 

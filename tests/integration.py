@@ -77,11 +77,13 @@ def main() -> None:
         print(f"Replay verified: {len(data['snapshots'])} snapshots")
         request = urllib.request.Request(
             f"http://127.0.0.1:{PORT}/api/strategies",
-            data=json.dumps({"player": "GPT", "config": {"enabled": True, "fire": False, "nodes": ["stay"]}}).encode(),
+            data=json.dumps({"player": "GPT", "config": {"enabled": True, "fire": False,
+                "preset": "sentinel", "code": "def decide(state):\n    return {\"move\":\"STAY\",\"fire\":False,\"target_id\":None}\n"}}).encode(),
             headers={"Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(request, timeout=3) as response:
             strategy_response = json.load(response)
-        assert strategy_response["ok"] and strategy_response["players"]["GPT"]["nodes"] == ["stay"]
+        assert strategy_response["ok"] and strategy_response["players"]["GPT"]["preset"] == "sentinel"
+        assert "decide(state)" in strategy_response["players"]["GPT"]["code"]
         time.sleep(.3)
         client_output.seek(0)
         client_log = client_output.read().decode()
@@ -89,11 +91,15 @@ def main() -> None:
         print("Strategy API and live WebSocket update verified")
         settings_request = urllib.request.Request(
             f"http://127.0.0.1:{PORT}/api/settings",
-            data=json.dumps({"ammo_limit": 2, "ammo_infinite": False, "wall_damage_rate": 7.5}).encode(),
+            data=json.dumps({"ammo_limit": 2, "ammo_infinite": False, "wall_damage_rate": 7.5,
+                             "max_hp": 120, "tank_speed": 150, "bullet_speed": 420,
+                             "bullet_cooldown": 0.4, "bullet_damage": 20,
+                             "tick_ms": 50, "match_seconds": 10}).encode(),
             headers={"Content-Type": "application/json"}, method="POST")
         with urllib.request.urlopen(settings_request, timeout=3) as response:
             settings = json.load(response)
         assert settings["ok"] and settings["ammo_limit"] == 2 and settings["wall_damage_rate"] == 7.5
+        assert settings["max_hp"] == 120 and settings["tank_speed"] == 150 and settings["bullet_speed"] == 420
         asyncio.run(spectator_is_read_only())
         reset = urllib.request.Request(
             f"http://127.0.0.1:{PORT}/api/settings",

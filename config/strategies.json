@@ -1,48 +1,28 @@
 {
   "players": {
     "Claude": {
-      "code": "def decide(state):\n    me = state.get(\"me\", {})\n    enemies = [e for e in state.get(\"enemies\", []) if e.get(\"alive\")]\n    if not me.get(\"alive\") or not enemies:\n        return {\"move\": \"STAY\", \"fire\": False, \"target_id\": None}\n    target = min(enemies, key=lambda e: e.get(\"distance\", float(\"inf\")))\n    return {\"move\": \"STAY\", \"fire\": bool(me.get(\"cooldown_ready\")), \"target_id\": target[\"id\"]}\n",
+      "code": "import math\n\ndef living_enemies(state):\n    return [e for e in state.get(\"enemies\", []) if e.get(\"alive\")]\n\ndef nearest(state):\n    enemies = living_enemies(state)\n    return min(enemies, key=lambda e: e.get(\"distance\", float(\"inf\"))) if enemies else None\n\ndef toward(me, point):\n    dx, dy = point[\"x\"] - me[\"x\"], point[\"y\"] - me[\"y\"]\n    ns = \"N\" if dy < 0 else \"S\"\n    ew = \"E\" if dx > 0 else \"W\"\n    if abs(dx) > abs(dy) * 2.2:\n        return ew\n    if abs(dy) > abs(dx) * 2.2:\n        return ns\n    return ns + ew\n\ndef away(me, target):\n    return toward(me, {\"x\": me[\"x\"] - (target[\"x\"] - me[\"x\"]),\n                       \"y\": me[\"y\"] - (target[\"y\"] - me[\"y\"])})\n\ndef result(me, target, move):\n    return {\"move\": move, \"fire\": bool(me.get(\"cooldown_ready\")) and target is not None,\n            \"target_id\": target[\"id\"] if target else None}\n\ndef dodge(state):\n    me = state[\"me\"]\n    for bullet in state.get(\"bullets\", []):\n        rx, ry = me[\"x\"] - bullet[\"x\"], me[\"y\"] - bullet[\"y\"]\n        vx, vy = bullet[\"vx\"], bullet[\"vy\"]\n        speed2 = vx * vx + vy * vy\n        if speed2 <= 0:\n            continue\n        t = (rx * vx + ry * vy) / speed2\n        if not 0 <= t <= 0.7:\n            continue\n        cx, cy = bullet[\"x\"] + vx * t, bullet[\"y\"] + vy * t\n        if math.hypot(me[\"x\"] - cx, me[\"y\"] - cy) < 65:\n            return toward(me, {\"x\": me[\"x\"] - vy, \"y\": me[\"y\"] + vx})\n    return None\n\ndef decide(state):\n    me = state.get(\"me\", {})\n    target = nearest(state)\n    if not me.get(\"alive\") or target is None:\n        return {\"move\": \"STAY\", \"fire\": False, \"target_id\": None}\n    return result(me, target, toward(me, target))\n",
       "enabled": true,
       "fire": true,
-      "mode": "tree",
-      "nodes": [
-        "dodge",
-        "random",
-        "chase"
-      ]
+      "preset": "hunter"
     },
     "DeepSeek": {
-      "code": "def decide(state):\n    me = state.get(\"me\", {})\n    enemies = [e for e in state.get(\"enemies\", []) if e.get(\"alive\")]\n    if not me.get(\"alive\") or not enemies:\n        return {\"move\": \"STAY\", \"fire\": False, \"target_id\": None}\n    target = min(enemies, key=lambda e: e.get(\"distance\", float(\"inf\")))\n    return {\"move\": \"STAY\", \"fire\": bool(me.get(\"cooldown_ready\")), \"target_id\": target[\"id\"]}\n",
+      "code": "import math\n\ndef living_enemies(state):\n    return [e for e in state.get(\"enemies\", []) if e.get(\"alive\")]\n\ndef nearest(state):\n    enemies = living_enemies(state)\n    return min(enemies, key=lambda e: e.get(\"distance\", float(\"inf\"))) if enemies else None\n\ndef toward(me, point):\n    dx, dy = point[\"x\"] - me[\"x\"], point[\"y\"] - me[\"y\"]\n    ns = \"N\" if dy < 0 else \"S\"\n    ew = \"E\" if dx > 0 else \"W\"\n    if abs(dx) > abs(dy) * 2.2:\n        return ew\n    if abs(dy) > abs(dx) * 2.2:\n        return ns\n    return ns + ew\n\ndef away(me, target):\n    return toward(me, {\"x\": me[\"x\"] - (target[\"x\"] - me[\"x\"]),\n                       \"y\": me[\"y\"] - (target[\"y\"] - me[\"y\"])})\n\ndef result(me, target, move):\n    return {\"move\": move, \"fire\": bool(me.get(\"cooldown_ready\")) and target is not None,\n            \"target_id\": target[\"id\"] if target else None}\n\ndef dodge(state):\n    me = state[\"me\"]\n    for bullet in state.get(\"bullets\", []):\n        rx, ry = me[\"x\"] - bullet[\"x\"], me[\"y\"] - bullet[\"y\"]\n        vx, vy = bullet[\"vx\"], bullet[\"vy\"]\n        speed2 = vx * vx + vy * vy\n        if speed2 <= 0:\n            continue\n        t = (rx * vx + ry * vy) / speed2\n        if not 0 <= t <= 0.7:\n            continue\n        cx, cy = bullet[\"x\"] + vx * t, bullet[\"y\"] + vy * t\n        if math.hypot(me[\"x\"] - cx, me[\"y\"] - cy) < 65:\n            return toward(me, {\"x\": me[\"x\"] - vy, \"y\": me[\"y\"] + vx})\n    return None\n\ndef decide(state):\n    me = state.get(\"me\", {})\n    target = nearest(state)\n    if not me.get(\"alive\") or target is None:\n        return {\"move\": \"STAY\", \"fire\": False, \"target_id\": None}\n    return result(me, target, toward(me, target))\n",
       "enabled": true,
       "fire": true,
-      "mode": "tree",
-      "nodes": [
-        "dodge",
-        "random",
-        "chase"
-      ]
+      "preset": "hunter"
     },
     "GPT": {
-      "code": "def decide(state):\n    me = state.get(\"me\", {})\n    enemies = [e for e in state.get(\"enemies\", []) if e.get(\"alive\")]\n    if not me.get(\"alive\") or not enemies:\n        return {\"move\": \"STAY\", \"fire\": False, \"target_id\": None}\n    target = min(enemies, key=lambda e: e.get(\"distance\", float(\"inf\")))\n    return {\"move\": \"STAY\", \"fire\": bool(me.get(\"cooldown_ready\")), \"target_id\": target[\"id\"]}\n",
+      "code": "import math\n\ndef living_enemies(state):\n    return [e for e in state.get(\"enemies\", []) if e.get(\"alive\")]\n\ndef nearest(state):\n    enemies = living_enemies(state)\n    return min(enemies, key=lambda e: e.get(\"distance\", float(\"inf\"))) if enemies else None\n\ndef toward(me, point):\n    dx, dy = point[\"x\"] - me[\"x\"], point[\"y\"] - me[\"y\"]\n    ns = \"N\" if dy < 0 else \"S\"\n    ew = \"E\" if dx > 0 else \"W\"\n    if abs(dx) > abs(dy) * 2.2:\n        return ew\n    if abs(dy) > abs(dx) * 2.2:\n        return ns\n    return ns + ew\n\ndef away(me, target):\n    return toward(me, {\"x\": me[\"x\"] - (target[\"x\"] - me[\"x\"]),\n                       \"y\": me[\"y\"] - (target[\"y\"] - me[\"y\"])})\n\ndef result(me, target, move):\n    return {\"move\": move, \"fire\": bool(me.get(\"cooldown_ready\")) and target is not None,\n            \"target_id\": target[\"id\"] if target else None}\n\ndef dodge(state):\n    me = state[\"me\"]\n    for bullet in state.get(\"bullets\", []):\n        rx, ry = me[\"x\"] - bullet[\"x\"], me[\"y\"] - bullet[\"y\"]\n        vx, vy = bullet[\"vx\"], bullet[\"vy\"]\n        speed2 = vx * vx + vy * vy\n        if speed2 <= 0:\n            continue\n        t = (rx * vx + ry * vy) / speed2\n        if not 0 <= t <= 0.7:\n            continue\n        cx, cy = bullet[\"x\"] + vx * t, bullet[\"y\"] + vy * t\n        if math.hypot(me[\"x\"] - cx, me[\"y\"] - cy) < 65:\n            return toward(me, {\"x\": me[\"x\"] - vy, \"y\": me[\"y\"] + vx})\n    return None\n\ndef decide(state):\n    me = state.get(\"me\", {})\n    target = nearest(state)\n    if not me.get(\"alive\") or target is None:\n        return {\"move\": \"STAY\", \"fire\": False, \"target_id\": None}\n    return result(me, target, \"STAY\")\n\n# custom edit\n",
       "enabled": true,
       "fire": true,
-      "mode": "tree",
-      "nodes": [
-        "dodge",
-        "random",
-        "chase"
-      ]
+      "preset": "sentinel"
     },
     "Gemini": {
-      "code": "def decide(state):\n    me = state.get(\"me\", {})\n    enemies = [e for e in state.get(\"enemies\", []) if e.get(\"alive\")]\n    if not me.get(\"alive\") or not enemies:\n        return {\"move\": \"STAY\", \"fire\": False, \"target_id\": None}\n    target = min(enemies, key=lambda e: e.get(\"distance\", float(\"inf\")))\n    return {\"move\": \"STAY\", \"fire\": bool(me.get(\"cooldown_ready\")), \"target_id\": target[\"id\"]}\n",
+      "code": "import math\n\ndef living_enemies(state):\n    return [e for e in state.get(\"enemies\", []) if e.get(\"alive\")]\n\ndef nearest(state):\n    enemies = living_enemies(state)\n    return min(enemies, key=lambda e: e.get(\"distance\", float(\"inf\"))) if enemies else None\n\ndef toward(me, point):\n    dx, dy = point[\"x\"] - me[\"x\"], point[\"y\"] - me[\"y\"]\n    ns = \"N\" if dy < 0 else \"S\"\n    ew = \"E\" if dx > 0 else \"W\"\n    if abs(dx) > abs(dy) * 2.2:\n        return ew\n    if abs(dy) > abs(dx) * 2.2:\n        return ns\n    return ns + ew\n\ndef away(me, target):\n    return toward(me, {\"x\": me[\"x\"] - (target[\"x\"] - me[\"x\"]),\n                       \"y\": me[\"y\"] - (target[\"y\"] - me[\"y\"])})\n\ndef result(me, target, move):\n    return {\"move\": move, \"fire\": bool(me.get(\"cooldown_ready\")) and target is not None,\n            \"target_id\": target[\"id\"] if target else None}\n\ndef dodge(state):\n    me = state[\"me\"]\n    for bullet in state.get(\"bullets\", []):\n        rx, ry = me[\"x\"] - bullet[\"x\"], me[\"y\"] - bullet[\"y\"]\n        vx, vy = bullet[\"vx\"], bullet[\"vy\"]\n        speed2 = vx * vx + vy * vy\n        if speed2 <= 0:\n            continue\n        t = (rx * vx + ry * vy) / speed2\n        if not 0 <= t <= 0.7:\n            continue\n        cx, cy = bullet[\"x\"] + vx * t, bullet[\"y\"] + vy * t\n        if math.hypot(me[\"x\"] - cx, me[\"y\"] - cy) < 65:\n            return toward(me, {\"x\": me[\"x\"] - vy, \"y\": me[\"y\"] + vx})\n    return None\n\ndef decide(state):\n    me = state.get(\"me\", {})\n    target = nearest(state)\n    if not me.get(\"alive\") or target is None:\n        return {\"move\": \"STAY\", \"fire\": False, \"target_id\": None}\n    return result(me, target, toward(me, target))\n",
       "enabled": true,
       "fire": true,
-      "mode": "tree",
-      "nodes": [
-        "dodge",
-        "random",
-        "chase"
-      ]
+      "preset": "hunter"
     }
   }
 }

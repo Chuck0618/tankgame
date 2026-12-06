@@ -1,4 +1,5 @@
 #include "server.hpp"
+#include "presets.hpp"
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -7,15 +8,6 @@
 
 namespace fs = std::filesystem;
 namespace arena {
-
-static const char *DEFAULT_STRATEGY_CODE = R"PY(def decide(state):
-    me = state.get("me", {})
-    enemies = [e for e in state.get("enemies", []) if e.get("alive")]
-    if not me.get("alive") or not enemies:
-        return {"move": "STAY", "fire": False, "target_id": None}
-    target = min(enemies, key=lambda e: e.get("distance", float("inf")))
-    return {"move": "STAY", "fire": bool(me.get("cooldown_ready")), "target_id": target["id"]}
-)PY";
 
 static json read_json_file(const fs::path &path) {
     std::ifstream input(path);
@@ -46,11 +38,11 @@ static std::string content_type(const std::string &path) {
 static json normalize_strategy(const json &input, const json &base, std::string &error) {
     json result = base;
     if (!input.is_object()) { error = "Strategy config must be an object"; return nullptr; }
-    if (input.contains("mode")) {
-        if (!input["mode"].is_string()) { error = "mode must be tree or code"; return nullptr; }
-        const auto mode = input["mode"].get<std::string>();
-        if (mode != "tree" && mode != "code") { error = "mode must be tree or code"; return nullptr; }
-        result["mode"] = mode;
+    for (const char *field : {"enabled", "fire"}) {
+        if (input.contains(field)) {
+            if (!input[field].is_boolean()) { error = std::string(field) + " must be boolean"; return nullptr; }
+            result[field] = input[field];
+        }
     }
     if (input.contains("code")) {
         if (!input["code"].is_string() || input["code"].get<std::string>().size() > 20000) {
@@ -58,29 +50,11 @@ static json normalize_strategy(const json &input, const json &base, std::string 
         }
         result["code"] = input["code"];
     }
-    if (input.contains("enabled")) {
-        if (!input["enabled"].is_boolean()) { error = "enabled must be boolean"; return nullptr; }
-        result["enabled"] = input["enabled"];
-    }
-    if (input.contains("fire")) {
-        if (!input["fire"].is_boolean()) { error = "fire must be boolean"; return nullptr; }
-        result["fire"] = input["fire"];
-    }
-    if (input.contains("nodes")) {
-        if (!input["nodes"].is_array() || input["nodes"].size() > 6) {
-            error = "nodes must be an array with at most six entries"; return nullptr;
+    if (input.contains("preset")) {
+        if (!input["preset"].is_string() || preset_code(input["preset"].get<std::string>()).empty()) {
+            error = "Unknown strategy preset"; return nullptr;
         }
-        const std::set<std::string> allowed = {"dodge", "chase", "orbit", "keep_distance", "random", "stay"};
-        std::set<std::string> seen;
-        for (const auto &node : input["nodes"]) {
-            if (!node.is_string() || !allowed.count(node.get<std::string>())) {
-                error = "Unknown strategy node"; return nullptr;
-            }
-            if (!seen.insert(node.get<std::string>()).second) {
-                error = "Strategy nodes must be unique"; return nullptr;
-            }
-        }
-        result["nodes"] = input["nodes"];
+        result["preset"] = input["preset"];
     }
     return result;
 }
@@ -93,23 +67,12 @@ ArenaServer::ArenaServer(Engine engine_, std::string public_root_, bool auto_sta
 }
 
 json ArenaServer::default_strategy(const std::string &) const {
-    return {{"mode", "tree"}, {"enabled", true}, {"fire", true},
-                {"nodes", {"dodge", "random", "chase"}}, {"code", DEFAULT_STRATEGY_CODE}};
+    return {{"enabled", true}, {"fire", true}, {"preset", "hunter"},
+            {"code", preset_code("hunter")}};
 }
 
 json ArenaServer::strategy_payload() const {
-    return {
-        {"players", strategies},
-        {"default_code", DEFAULT_STRATEGY_CODE},
-        {"definitions", {
-            {{"id", "dodge"}, {"label", "Dodge incoming bullets"}, {"description", "Move perpendicular when a bullet is approaching."}},
-            {{"id", "keep_distance"}, {"label", "Keep a safe distance"}, {"description", "Retreat when the nearest enemy is too close."}},
-            {{"id", "chase"}, {"label", "Chase nearest enemy"}, {"description", "Move toward the closest living target."}},
-            {{"id", "orbit"}, {"label", "Orbit the target"}, {"description", "Strafe sideways relative to the nearest enemy."}},
-            {{"id", "random"}, {"label", "Random exploration"}, {"description", "Choose a seeded random direction."}},
-            {{"id", "stay"}, {"label", "Hold position"}, {"description", "Stop moving while retaining the ability to fire."}},
-        }},
-    };
+    return {{"players", strategies}, {"presets", strategy_presets()}};
 }
 
 void ArenaServer::load_strategies() {
@@ -119,8 +82,11 @@ void ArenaServer::load_strategies() {
     if (!stored.is_object() || !stored.contains("players") || !stored["players"].is_object()) return;
     for (const auto &name : engine.names) {
         if (!stored["players"].contains(name)) continue;
+        json incoming = stored["players"][name];
+        // Older tree-only configurations fall back to the Hunter code preset.
+        if (incoming.value("mode", "") == "tree" && incoming.contains("nodes")) incoming.erase("code");
         std::string error;
-        auto normalized = normalize_strategy(stored["players"][name], strategies[name], error);
+        auto normalized = normalize_strategy(incoming, strategies[name], error);
         if (!normalized.is_null()) strategies[name] = normalized;
         else std::cerr << "Ignoring stored strategy for " << name << ": " << error << '\n';
     }
@@ -157,50 +123,59 @@ bool ArenaServer::update_strategy(const json &body, std::string &error) {
 }
 
 json ArenaServer::match_settings() const {
-    return {{"ammo_limit", engine.config.ammo_limit},
-            {"ammo_infinite", engine.config.ammo_infinite},
-            {"wall_damage_rate", engine.config.wall_damage_rate}};
+    return {
+        {"tick_ms", engine.config.tick_ms}, {"match_seconds", engine.config.match_seconds},
+        {"max_hp", engine.config.max_hp}, {"tank_speed", engine.config.tank_speed},
+        {"bullet_speed", engine.config.bullet_speed}, {"bullet_cooldown", engine.config.bullet_cooldown},
+        {"bullet_damage", engine.config.bullet_damage}, {"ammo_limit", engine.config.ammo_limit},
+        {"ammo_infinite", engine.config.ammo_infinite}, {"wall_damage_rate", engine.config.wall_damage_rate},
+    };
 }
 
 void ArenaServer::load_match_settings() {
     auto stored = read_json_file("config/match.json");
     if (!stored.is_object()) return;
-    if (stored.contains("ammo_limit") && stored["ammo_limit"].is_number_integer()) {
-        int value = stored["ammo_limit"].get<int>();
-        if (value >= 0 && value <= 999) engine.config.ammo_limit = value;
-    }
-    if (stored.contains("ammo_infinite") && stored["ammo_infinite"].is_boolean()) {
-        engine.config.ammo_infinite = stored["ammo_infinite"];
-    }
-    if (stored.contains("wall_damage_rate") && stored["wall_damage_rate"].is_number()) {
-        double value = stored["wall_damage_rate"].get<double>();
-        if (value >= 0 && value <= 100) engine.config.wall_damage_rate = value;
-    }
-    for (auto &tank : engine.tanks) tank.ammo = engine.config.ammo_infinite ? -1 : engine.config.ammo_limit;
+    std::string error;
+    if (!update_match_settings(stored, error)) std::cerr << "Ignoring match settings: " << error << '\n';
 }
 
 bool ArenaServer::update_match_settings(const json &body, std::string &error) {
     if (!body.is_object()) { error = "Settings must be an object"; return false; }
-    int limit = engine.config.ammo_limit;
-    bool infinite = engine.config.ammo_infinite;
-    double wall_rate = engine.config.wall_damage_rate;
-    if (body.contains("ammo_limit")) {
-        if (!body["ammo_limit"].is_number_integer()) { error = "ammo_limit must be an integer"; return false; }
-        limit = body["ammo_limit"].get<int>();
-        if (limit < 0 || limit > 999) { error = "ammo_limit must be between 0 and 999"; return false; }
-    }
+    GameConfig next = engine.config;
+    if (body.value("reset", false)) next = GameConfig{};
+    auto integer = [&](const char *field, int min, int max, int &target) {
+        if (!body.contains(field)) return true;
+        if (!body[field].is_number_integer()) { error = std::string(field) + " must be an integer"; return false; }
+        int value = body[field].get<int>();
+        if (value < min || value > max) { error = std::string(field) + " is outside its allowed range"; return false; }
+        target = value; return true;
+    };
+    auto number = [&](const char *field, double min, double max, double &target) {
+        if (!body.contains(field)) return true;
+        if (!body[field].is_number()) { error = std::string(field) + " must be numeric"; return false; }
+        double value = body[field].get<double>();
+        if (value < min || value > max) { error = std::string(field) + " is outside its allowed range"; return false; }
+        target = value; return true;
+    };
+    if (!integer("tick_ms", 10, 1000, next.tick_ms) ||
+        !number("match_seconds", 1, 600, next.match_seconds) ||
+        !integer("max_hp", 1, 1000, next.max_hp) ||
+        !number("tank_speed", 10, 500, next.tank_speed) ||
+        !number("bullet_speed", 20, 2000, next.bullet_speed) ||
+        !number("bullet_cooldown", 0, 10, next.bullet_cooldown) ||
+        !integer("bullet_damage", 1, 100, next.bullet_damage) ||
+        !integer("ammo_limit", 0, 999, next.ammo_limit) ||
+        !number("wall_damage_rate", 0, 100, next.wall_damage_rate)) return false;
     if (body.contains("ammo_infinite")) {
         if (!body["ammo_infinite"].is_boolean()) { error = "ammo_infinite must be boolean"; return false; }
-        infinite = body["ammo_infinite"];
+        next.ammo_infinite = body["ammo_infinite"];
     }
-    if (body.contains("wall_damage_rate")) {
-        if (!body["wall_damage_rate"].is_number()) { error = "wall_damage_rate must be numeric"; return false; }
-        wall_rate = body["wall_damage_rate"].get<double>();
-        if (wall_rate < 0 || wall_rate > 100) { error = "wall_damage_rate must be between 0 and 100"; return false; }
+    engine.config = next;
+    engine.time_left = next.match_seconds;
+    for (auto &tank : engine.tanks) {
+        tank.hp = std::min(tank.hp, next.max_hp);
+        tank.ammo = next.ammo_infinite ? -1 : next.ammo_limit;
     }
-    engine.config.ammo_limit = limit; engine.config.ammo_infinite = infinite;
-    engine.config.wall_damage_rate = wall_rate;
-    for (auto &tank : engine.tanks) tank.ammo = infinite ? -1 : limit;
     write_atomic("config/match.json", match_settings().dump(2) + "\n");
     return true;
 }
