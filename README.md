@@ -108,7 +108,9 @@ The fortress is excluded from connected-client counts, living-player elimination
 
 **Audio on/off** controls effects and background music. A **Background track** selector provides ten compositions with different tempos, scales, melodies, and rhythms (76–128 BPM); Pulse remains the default. Separate **Background volume** and **Effects volume** sliders apply immediately through independent audio gain channels and persist locally. Both interfaces default to sound on and attempt playback at page load. Where browser autoplay policy blocks Web Audio, the first pointer interaction retries automatically; no external audio file or service is needed.
 
-## Rankings and settlement history
+## Rankings, scoring, and settlement history
+
+Each settled match awards **4 / 2 / 1 points** to placements 1 / 2 / 3 and zero thereafter. Placement sorts living players first, then kills descending, HP descending, and deaths ascending. Exact ties share the same placement and points, with competition-style skipped ranks (for example 1, 1, 3). If every ordinary player is destroyed, the match is a draw and nobody receives placement points. The fortress is never ranked. Points accumulate by player name, transfer on rename, and appear in both control-room and spectator rankings, settlement cards, and history awards.
 
 `data/stats.json` stores matches, wins, losses, win rate, kills, and deaths by player name. `data/history.json` stores the latest 30 matches, newest first, with timestamp, winner, reason, frame count, duration, and each entrant's final statistics. Renaming transfers both career and historical names. The fortress never appears as a player.
 

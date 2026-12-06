@@ -288,5 +288,40 @@ int main() {
         assert(e.status == "ended" && e.match_result["winner_id"].is_null());
         assert(e.match_result["winner_name"].is_null());  // Fortress cannot win or become a player.
     }
+    {
+        GameConfig cfg = test_config(100); cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B", "C", "D"}); e.status = "running";
+        e.time_left = .1;
+        e.tanks[0].x = 100; e.tanks[0].y = 100; e.tanks[0].kills = 2;
+        e.tanks[1].x = 800; e.tanks[1].y = 100; e.tanks[1].kills = 1;
+        e.tanks[2].x = 100; e.tanks[2].y = 500; e.tanks[2].kills = 1; e.tanks[2].hp = 80;
+        e.tanks[3].alive = false; e.tanks[3].hp = 0; e.tanks[3].kills = 9;
+        e.step({});
+        const auto &standings = e.match_result["standings"];
+        assert(standings.size() == 4);
+        assert(standings[0]["id"] == "T1" && standings[0]["points"] == 4 && standings[0]["placement"] == 1);
+        assert(standings[1]["id"] == "T2" && standings[1]["points"] == 2 && standings[1]["placement"] == 2);
+        assert(standings[2]["id"] == "T3" && standings[2]["points"] == 1 && standings[2]["placement"] == 3);
+        assert(standings[3]["id"] == "T4" && standings[3]["points"] == 0);
+    }
+    {
+        GameConfig cfg = test_config(100); cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B", "C"}); e.status = "running"; e.time_left = .1;
+        e.tanks[0].kills = e.tanks[1].kills = 2;
+        e.tanks[2].kills = 1;
+        e.step({});
+        const auto &s = e.match_result["standings"];
+        assert(s[0]["placement"] == 1 && s[1]["placement"] == 1 && s[2]["placement"] == 3);
+        assert(s[0]["points"] == 4 && s[1]["points"] == 4 && s[2]["points"] == 1);
+    }
+    {
+        GameConfig cfg = test_config(100); cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B"}); e.status = "running"; e.time_left = .1;
+        for (auto &tank : e.tanks) { tank.alive = false; tank.hp = 0; }
+        e.step({});
+        assert(e.match_result["winner_id"].is_null());
+        for (const auto &standing : e.match_result["standings"])
+            assert(standing["points"] == 0 && standing["placement"].is_null());
+    }
     std::cout << "C++ engine tests passed\n";
 }

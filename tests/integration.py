@@ -145,6 +145,12 @@ def main():
             assert len(ranked["players"]) == 4 and len(ranked["history"]) == 1
             assert ranked["history"][0]["frames"] == ended["frame_id"]
             assert isinstance(ranked["history"][0]["players"], list)
+            for player in ranked["history"][0]["players"]:
+                assert "points" in player and "placement" in player
+                expected = {1: 4, 2: 2, 3: 1}.get(player["placement"], 0)
+                assert player["points"] == expected
+            points_order = [player["points"] for player in ranked["players"]]
+            assert points_order == sorted(points_order, reverse=True)
             assert all(player["name"] != "Central Fortress" for player in ranked["players"])
             print("Replay, permanent records, and structured settlement history verified")
 

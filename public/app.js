@@ -578,8 +578,10 @@ function renderSettlementHistory(snapshot) {
     const item = document.createElement('div'); item.className = 'settlement-record';
     const strong = document.createElement('strong'); strong.textContent = name;
     const small = document.createElement('small');
+    const standing = snapshot.result?.standings?.find(item => item.name === name);
+    const award = standing ? ` · +${standing.points} pts${standing.placement ? ` (#${standing.placement})` : ''}` : '';
     small.textContent = player
-      ? `${player.matches} matches · ${Math.round(player.win_rate * 100)}% wins · ${player.wins}W / ${player.losses}L · ${player.kills} K`
+      ? `${player.points || 0} career pts · ${player.matches} matches · ${Math.round(player.win_rate * 100)}% wins · ${player.wins}W / ${player.losses}L · ${player.kills} K${award}`
       : 'No settled matches yet';
     item.append(strong, small); records.append(item);
   }
@@ -603,7 +605,7 @@ function renderRankingsData() {
   for (const [index, player] of (rankingsData.players || []).entries()) {
     const row = document.createElement('tr');
     for (const value of [index + 1, player.name, player.matches,
-      `${Math.round(player.win_rate * 100)}%`, player.wins, player.losses, player.kills, player.deaths]) {
+      `${Math.round(player.win_rate * 100)}%`, player.points || 0, player.wins, player.losses, player.kills, player.deaths]) {
       const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
     }
     body.append(row);
@@ -611,13 +613,15 @@ function renderRankingsData() {
   const historyBody = $('historyBody'); historyBody.replaceChildren();
   if (!rankingsData.history?.length) {
     const row = document.createElement('tr');
-    const cell = document.createElement('td'); cell.colSpan = 6; cell.textContent = 'No completed matches have been archived yet.'; row.append(cell); historyBody.append(row);
+    const cell = document.createElement('td'); cell.colSpan = 7; cell.textContent = 'No completed matches have been archived yet.'; row.append(cell); historyBody.append(row);
   }
   for (const match of rankingsData.history || []) {
     const row = document.createElement('tr');
     const players = match.players || [];
+    const awards = players.filter(player => player.points > 0)
+      .map(player => `${player.name} +${player.points} (#${player.placement})`).join(', ') || '—';
     const values = [historyTime(match.ended_at), match.winner_name || 'Draw', match.reason,
-      `${players.length}: ${players.map(player => player.name).join(', ')}`, match.frames, `${Number(match.duration_seconds).toFixed(1)}s`];
+      `${players.length}: ${players.map(player => player.name).join(', ')}`, awards, match.frames, `${Number(match.duration_seconds).toFixed(1)}s`];
     for (const value of values) { const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell); }
     historyBody.append(row);
   }
@@ -724,6 +728,7 @@ window.__arenaProbe = () => ({
   restartIn: lastLive?.restart_in,
   positions: lastLive ? Object.fromEntries(lastLive.tanks.map(tank => [tank.name, [tank.x, tank.y]])) : {},
   tanks: lastLive?.tanks || [], walls: lastLive?.walls || [], settings: matchSettings,
+  result: lastLive?.result || null,
   rankingCount: rankingsData.players.length, rankings: rankingsData.players,
   history: rankingsData.history || [],
 });

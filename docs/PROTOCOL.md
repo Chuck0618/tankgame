@@ -253,6 +253,12 @@ The list must contain 2–8 unique hosted names. A valid update persists `names`
 
 Names are trimmed and limited to 40 characters. The tank ID and current WebSocket connection remain unchanged. The server updates the current client name, roster file, and strategy key, then sends a fresh `WELCOME` with the new name so future reconnects use it. Existing permanent ranking history is transferred to the new name. A name already used by another current player, or by different permanent ranking history, is rejected rather than merged.
 
+## Match placement and points
+
+`MATCH_END` and `result` include `points_rule` and `standings`. Each standing contains `id`, `name`, nullable `placement`, `points`, `alive`, `kills`, `hp`, and `deaths`. Placement is alive first, then kills descending, HP descending, deaths ascending. Points are 4/2/1 for placements 1/2/3 and zero otherwise. Exact ties share placement and points, and subsequent ranks skip (1, 1, 3). If no ordinary player survives, placement is null and all points are zero. The fortress is excluded.
+
+`data/stats.json` adds cumulative `points` per player and `data/history.json` adds per-match `placement`/`points` to each participant. Rankings sort by points, then win rate, wins, kills, and name. Renaming transfers points with the existing identity.
+
 ## Permanent rankings
 
 The engine-controlled `FORT` unit is never included in these permanent player records.

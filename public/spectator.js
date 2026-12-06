@@ -62,8 +62,10 @@ function renderCareer(snapshot) {
     const item = document.createElement('div'); item.className = 'settlement-record';
     const strong = document.createElement('strong'); strong.textContent = tank.name;
     const small = document.createElement('small');
+    const standing = snapshot.result?.standings?.find(item => item.name === tank.name);
+    const award = standing ? ` · +${standing.points} pts${standing.placement ? ` (#${standing.placement})` : ''}` : '';
     small.textContent = record
-      ? `${record.wins} wins · ${Math.round(record.win_rate * 100)}% · ${record.matches} matches`
+      ? `${record.points || 0} career pts · ${record.wins} wins · ${Math.round(record.win_rate * 100)}% · ${record.matches} matches${award}`
       : 'No settled matches yet';
     item.append(strong, small); career.append(item);
   }
@@ -98,7 +100,7 @@ function renderArchive() {
   for (const [index, player] of (rankingsData.players || []).entries()) {
     const row = document.createElement('tr');
     for (const value of [index + 1, player.name, player.matches,
-      `${Math.round(player.win_rate * 100)}%`, player.wins, player.losses, player.kills, player.deaths]) {
+      `${Math.round(player.win_rate * 100)}%`, player.points || 0, player.wins, player.losses, player.kills, player.deaths]) {
       const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
     }
     body.append(row);
@@ -106,13 +108,15 @@ function renderArchive() {
   const historyBody = $('historyBody'); historyBody.replaceChildren();
   if (!rankingsData.history?.length) {
     const row = document.createElement('tr');
-    const cell = document.createElement('td'); cell.colSpan = 6; cell.textContent = 'No completed matches have been archived yet.'; row.append(cell); historyBody.append(row);
+    const cell = document.createElement('td'); cell.colSpan = 7; cell.textContent = 'No completed matches have been archived yet.'; row.append(cell); historyBody.append(row);
   }
   for (const match of rankingsData.history || []) {
     const row = document.createElement('tr');
     const players = match.players || [];
+    const awards = players.filter(player => player.points > 0)
+      .map(player => `${player.name} +${player.points} (#${player.placement})`).join(', ') || '—';
     const values = [historyTime(match.ended_at), match.winner_name || 'Draw', match.reason,
-      `${players.length}: ${players.map(player => player.name).join(', ')}`, match.frames, `${Number(match.duration_seconds).toFixed(1)}s`];
+      `${players.length}: ${players.map(player => player.name).join(', ')}`, awards, match.frames, `${Number(match.duration_seconds).toFixed(1)}s`];
     for (const value of values) { const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell); }
     historyBody.append(row);
   }
@@ -215,6 +219,7 @@ window.__arenaProbe = () => ({ready: Boolean(window.__ARENA_READY__), status: la
   effectCount: renderer.effects.length, seenEffects: [...renderer.seenEffects],
   activeEffects: [...new Set(renderer.effects.map(effect => effect.kind))],
   walls: latest?.walls || [], tanks: latest?.tanks || [], rankings: rankingsData.players,
+  result: latest?.result || null,
   history: rankingsData.history || [],
   muted: audio.muted, musicPlaying: audio.isMusicPlaying(), musicStep: audio.step,
   musicVolume: audio.musicVolume, effectsVolume: audio.effectsVolume,

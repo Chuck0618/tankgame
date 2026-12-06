@@ -482,9 +482,41 @@ void Engine::finish(const std::string &reason) {
                 (tank->kills == winner->kills && tank->hp == winner->hp && tank->deaths < winner->deaths)) winner = tank;
         }
     }
+    std::vector<Tank *> ranked;
+    for (auto &tank : tanks) if (!tank.fortress) ranked.push_back(&tank);
+    std::sort(ranked.begin(), ranked.end(), [](const Tank *a, const Tank *b) {
+        if (a->alive != b->alive) return a->alive > b->alive;
+        if (a->kills != b->kills) return a->kills > b->kills;
+        if (a->hp != b->hp) return a->hp > b->hp;
+        if (a->deaths != b->deaths) return a->deaths < b->deaths;
+        return a->id < b->id;
+    });
+    json standings = json::array();
+    const bool award_points = !candidates.empty();
+    size_t index = 0;
+    while (index < ranked.size()) {
+        size_t end = index + 1;
+        auto tied = [&](const Tank *tank) {
+            return tank->alive == ranked[index]->alive && tank->kills == ranked[index]->kills &&
+                   tank->hp == ranked[index]->hp && tank->deaths == ranked[index]->deaths;
+        };
+        while (end < ranked.size() && tied(ranked[end])) ++end;
+        const int placement = static_cast<int>(index + 1);  // Competition ranking: 1, 1, 3, ...
+        const int points = !award_points ? 0 : placement == 1 ? 4 : placement == 2 ? 2 : placement == 3 ? 1 : 0;
+        for (size_t i = index; i < end; ++i) {
+            const Tank *tank = ranked[i];
+            standings.push_back({{"id", tank->id}, {"name", tank->name},
+                                 {"placement", award_points ? json(placement) : json(nullptr)},
+                                 {"points", points}, {"alive", tank->alive}, {"kills", tank->kills},
+                                 {"hp", tank->hp}, {"deaths", tank->deaths}});
+        }
+        index = end;
+    }
     match_result = {{"reason", reason},
                     {"winner_id", winner ? json(winner->id) : json(nullptr)},
-                    {"winner_name", winner ? json(winner->name) : json(nullptr)}};
+                    {"winner_name", winner ? json(winner->name) : json(nullptr)},
+                    {"points_rule", {{"first", 4}, {"second", 2}, {"third", 1}, {"others", 0}}},
+                    {"standings", std::move(standings)}};
     json event = {{"type", "MATCH_END"}}; event.update(match_result); events.push_back(std::move(event));
 }
 
