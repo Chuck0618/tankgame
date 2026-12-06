@@ -12,33 +12,77 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><div><strong>TANK <em>ARENA</em></strong><span>AUTONOMOUS STRATEGY LEAGUE</span></div></div>
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div><strong>TANK <em>ARENA</em></strong><span>AUTONOMOUS STRATEGY LEAGUE</span></div>
+    </div>
     <div class="connection" id="connection"><span class="status-dot"></span><span id="connectionText">Connecting</span></div>
   </header>
+
   <main class="app-shell">
     <section class="match-heading" aria-label="Match status">
       <div><span class="eyebrow">LIVE SIMULATION</span><h1>Code is the driver.<br>Physics is the judge.</h1></div>
       <div class="match-metrics"><div><span>TIME LEFT</span><strong id="timeLeft">90.0</strong></div><div><span>FRAME</span><strong id="frameId">0</strong></div><div><span>ENGINE</span><strong>20 TPS</strong></div></div>
     </section>
+
     <div class="arena-layout">
       <section class="arena-panel" aria-label="Live arena">
         <div class="canvas-wrap" id="canvasWrap">
           <canvas id="arena" aria-label="Top-down tank battle rendered from authoritative snapshots"></canvas>
-          <div class="arena-overlay" id="overlay"><span class="overlay-kicker" id="overlayKicker">READY FOR COMPETITORS</span><h2 id="overlayTitle">Waiting for the arena</h2><p id="overlayText">Connect at least two AI clients, then start the authoritative simulation.</p><button class="button primary" id="overlayStartBtn" type="button">Start match <span aria-hidden="true">→</span></button></div>
+          <div class="arena-overlay" id="overlay">
+            <span class="overlay-kicker" id="overlayKicker">READY FOR COMPETITORS</span>
+            <h2 id="overlayTitle">Waiting for the arena</h2>
+            <p id="overlayText">Connect at least two AI clients, then start the authoritative simulation.</p>
+            <button class="button primary" id="overlayStartBtn" type="button">Start match <span aria-hidden="true">→</span></button>
+          </div>
           <div class="replay-badge" id="replayBadge" hidden>REPLAY PLAYBACK</div>
         </div>
         <div class="control-deck">
-          <div class="control-group"><button class="button primary" id="startBtn" type="button">Start</button><button class="button" id="pauseBtn" type="button">Pause</button><button class="button" id="restartBtn" type="button">Restart</button></div>
-          <div class="control-group secondary-controls"><button class="button" id="replayBtn" type="button">Watch replay</button><button class="button icon-button" id="muteBtn" type="button" aria-pressed="false" aria-label="Mute sound">Sound on</button></div>
+          <div class="control-group">
+            <button class="button primary" id="startBtn" type="button">Start</button>
+            <button class="button" id="pauseBtn" type="button">Pause</button>
+            <button class="button" id="restartBtn" type="button">Restart</button>
+          </div>
+          <div class="control-group secondary-controls">
+            <button class="button" id="replayBtn" type="button">Watch replay</button>
+            <button class="button icon-button" id="muteBtn" type="button" aria-pressed="false" aria-label="Mute sound">Sound on</button>
+          </div>
         </div>
-        <div class="replay-controls" id="replayControls" hidden><button class="button" id="replayPlayBtn" type="button">Pause replay</button><input id="replaySeek" type="range" min="0" max="0" value="0" aria-label="Replay frame"><button class="button" id="exitReplayBtn" type="button">Exit replay</button></div>
+        <div class="replay-controls" id="replayControls" hidden>
+          <button class="button" id="replayPlayBtn" type="button">Pause replay</button>
+          <input id="replaySeek" type="range" min="0" max="0" value="0" aria-label="Replay frame">
+          <button class="button" id="exitReplayBtn" type="button">Exit replay</button>
+        </div>
         <div class="status-line" id="statusLine" role="status" aria-live="polite">Connecting to the authoritative engine…</div>
       </section>
+
       <aside class="sidebar" aria-label="Competitors and events">
-        <section class="side-section standings-section"><div class="section-heading"><h2>Competitors</h2><span id="aliveCount">0 alive</span></div><div class="standings-head"><span>Tank</span><span>K</span><span>HP</span><span>Action</span></div><div id="standings" class="standings"></div></section>
-        <section class="side-section events-section"><div class="section-heading"><h2>Event stream</h2><span>LIVE</span></div><ol id="eventFeed" class="event-feed"><li class="empty-event">Match events will appear here.</li></ol></section>
+        <section class="side-section standings-section">
+          <div class="section-heading"><h2>Competitors</h2><span id="aliveCount">0 alive</span></div>
+          <div class="standings-head"><span>Tank</span><span>K</span><span>HP</span><span>Action</span></div>
+          <div id="standings" class="standings"></div>
+        </section>
+        <section class="side-section events-section">
+          <div class="section-heading"><h2>Event stream</h2><span>LIVE</span></div>
+          <ol id="eventFeed" class="event-feed"><li class="empty-event">Match events will appear here.</li></ol>
+        </section>
       </aside>
     </div>
+
+    <section class="strategy-panel" aria-label="Player strategy tree controls">
+      <div class="strategy-heading"><div><span class="eyebrow">BEHAVIOR CONTROL</span><h2>Player strategy trees</h2><p>Enable nodes and arrange their evaluation order. Saving updates the matching client immediately.</p></div><span class="strategy-live">LIVE CLIENT UPDATE</span></div>
+      <div class="player-tabs" id="playerTabs" role="group" aria-label="Select player"></div>
+      <div class="strategy-workbench">
+        <div class="strategy-switches">
+          <label><input id="strategyEnabled" type="checkbox"> Autopilot enabled</label>
+          <label><input id="strategyFire" type="checkbox"> Allow firing</label>
+        </div>
+        <div class="strategy-node-head"><span>Priority</span><span>Behavior node</span><span>Move</span></div>
+        <div class="strategy-nodes" id="strategyNodes"></div>
+        <div class="strategy-actions"><button class="button primary" id="saveStrategyBtn" type="button">Save and apply</button><button class="button" id="resetStrategyBtn" type="button">Reset player</button><span id="strategyStatus" role="status">Loading strategy data…</span></div>
+      </div>
+    </section>
+
     <footer class="footer"><span>PYTHON AUTHORITY · WEBSOCKET JSON · CANVAS VIEWER</span><span>AI code runs in separate OS processes.</span></footer>
   </main>
   <div class="toast" id="toast" role="status" hidden></div>

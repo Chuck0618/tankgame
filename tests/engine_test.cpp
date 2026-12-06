@@ -1,0 +1,64 @@
+#include "arena.hpp"
+#include <cassert>
+#include <cmath>
+#include <iostream>
+
+using namespace arena;
+
+static std::unordered_map<std::string, json> action(Engine &engine, Tank &tank,
+                                                     std::string move = "STAY", bool fire = false,
+                                                     std::string target = "") {
+    return {{tank.id, {{"frame_id", engine.frame_id},
+                       {"action", {{"move", move}, {"fire", fire}, {"target_id", target}}}}}};
+}
+
+static GameConfig test_config(int tick_ms = 50, double bullet_speed = 340) {
+    GameConfig config; config.tick_ms = tick_ms; config.bullet_speed = bullet_speed; return config;
+}
+
+int main() {
+    {
+        Engine e(test_config(100), {"A", "B"}); e.status = "running"; e.walls.clear();
+        auto &tank = e.tanks[0]; double x = tank.x, y = tank.y;
+        e.step(action(e, tank, "NE"));
+        double distance = std::hypot(tank.x - x, tank.y - y);
+        assert(std::abs(distance - e.config.tank_speed * .1) < .001);
+    }
+    {
+        Engine e(test_config(100), {"A", "B"}); e.status = "running";
+        auto &tank = e.tanks[0]; tank.x = 80; tank.y = 100; e.walls = {{100, 0, 20, 600}};
+        double y = tank.y; e.step(action(e, tank, "NE"));
+        assert(tank.x == 80 && tank.y < y);
+    }
+    {
+        Engine e(test_config(100, 2000), {"A", "B"}); e.status = "running";
+        auto &a = e.tanks[0]; auto &b = e.tanks[1];
+        a.x = 50; a.y = 100; b.x = 200; b.y = 100; e.walls = {{100, 0, 10, 600}};
+        e.step(action(e, a, "STAY", true, b.id));
+        assert(e.bullets.empty());
+        bool wall_hit = false; for (auto &event : e.events) if (event["type"] == "WALL_HIT") wall_hit = true;
+        assert(wall_hit);
+    }
+    {
+        Engine e(GameConfig{}, {"A", "B"}); e.status = "running";
+        e.tanks[0].x = 100; e.tanks[0].y = 100; e.tanks[1].x = 115; e.tanks[1].y = 100;
+        e.step({}); assert(!e.tanks[0].alive && !e.tanks[1].alive && e.status == "ended");
+    }
+    {
+        Engine e(GameConfig{}, {"A", "B"}); e.status = "running";
+        auto &a = e.tanks[0]; auto &b = e.tanks[1]; b.alive = false;
+        e.step(action(e, a, "STAY", true, b.id)); assert(e.bullets.empty());
+        b.alive = true; a.cooldown = 1;
+        e.step(action(e, a, "STAY", true, b.id)); assert(e.bullets.empty());
+    }
+    {
+        Engine e(GameConfig{}, {"A", "B"}); e.status = "running";
+        auto &a = e.tanks[0]; double x = a.x, y = a.y;
+        auto invalid = action(e, a, "E"); invalid[a.id]["frame_id"] = e.frame_id - 1;
+        e.step(invalid); assert(a.x == x && a.y == y);
+        auto malformed = action(e, a, "E"); malformed[a.id]["action"]["move"] = json::array();
+        // JSON type errors are reduced to STAY rather than stopping the engine.
+        try { e.step(malformed); } catch (...) { assert(false); }
+    }
+    std::cout << "C++ engine tests passed\n";
+}

@@ -1,0 +1,69 @@
+#pragma once
+#include <nlohmann/json.hpp>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace arena {
+using json = nlohmann::json;
+
+struct GameConfig {
+    int width = 960, height = 600, tick_ms = 50;
+    double match_seconds = 90.0, tank_speed = 125.0, bullet_speed = 340.0;
+    double bullet_cooldown = 0.55;
+    int bullet_damage = 25, max_hp = 100;
+};
+
+struct Wall { double x, y, w, h; };
+struct Tank {
+    std::string id, name;
+    double x, y;
+    int hp;
+    std::string angle = "N";
+    bool alive = true, connected = false;
+    double cooldown = 0.0;
+    int kills = 0, deaths = 0;
+    std::string last_action = "STAY";
+    bool last_fire = false;
+};
+struct Bullet { int id; double x, y, vx, vy; std::string owner_id; };
+struct ValidatedAction { std::string move = "STAY"; bool fire = false; Tank *target = nullptr; };
+
+class Engine {
+public:
+    Engine(GameConfig config, std::vector<std::string> names);
+    void reset();
+    void start();
+    void toggle_pause();
+    Tank *by_id(const std::string &id);
+    std::vector<Tank *> alive_tanks();
+    json state_for(const std::string &tank_id) const;
+    json snapshot() const;
+    json step(const std::unordered_map<std::string, json> &actions);
+    json replay() const;
+    GameConfig config;
+    std::vector<std::string> names;
+    std::vector<Tank> tanks;
+    std::vector<Bullet> bullets;
+    std::vector<Wall> walls;
+    std::vector<json> events, snapshots;
+    int frame_id = 1, bullet_sequence = 0;
+    std::string status = "waiting";
+    double time_left = 90.0;
+    json match_result = nullptr;
+
+private:
+    std::vector<Wall> default_walls() const;
+    json tank_dict(const Tank &tank) const;
+    json bullet_dict(const Bullet &bullet) const;
+    bool blocked(double x, double y, double half = 15) const;
+    bool point_blocked(double x, double y, double radius = 3) const;
+    void move_tank(Tank &tank, const std::string &direction);
+    void fire(Tank &tank, Tank &target);
+    bool bullet_hit(Bullet &bullet);
+    void move_bullets();
+    void collide_tanks();
+    ValidatedAction validate_action(Tank &tank, const json *action);
+    void finish(const std::string &reason);
+};
+}

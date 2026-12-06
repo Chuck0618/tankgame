@@ -1,0 +1,97 @@
+"""Real-browser controls, strategy tree, replay, and mobile verification."""
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+BASE = os.environ.get('ARENA_URL', 'http://127.0.0.1:8000')
+
+out = Path('/tmp/tank-arena-shots')
+out.mkdir(exist_ok=True)
+errors, failed, bad = [], [], []
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(headless=True, args=['--no-sandbox'])
+    page = browser.new_page(viewport={'width': 1440, 'height': 1100})
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('requestfailed', lambda r: failed.append(r.url))
+    page.on('response', lambda r: bad.append(f'{r.status} {r.url}') if r.status >= 400 else None)
+    page.goto(BASE, wait_until='networkidle')
+    page.wait_for_function('window.__ARENA_READY__ === true')
+    probe = lambda: page.evaluate('window.__arenaProbe()')
+    assert probe()['status'] == 'waiting' and probe()['tankCount'] == 4
+    page.wait_for_function('window.__arenaProbe().selectedPlayer')
+    assert page.locator('.strategy-node').count() == 6
+
+    # Select Claude, disable firing, and leave only the hold-position node.
+    page.get_by_role('button', name='Claude', exact=True).click()
+    page.locator('#strategyFire').uncheck()
+    for box in page.locator('.strategy-node input').all():
+        box.uncheck()
+    page.locator('.strategy-node[data-id="stay"] input').check()
+    page.locator('#saveStrategyBtn').click()
+    page.wait_for_function("window.__arenaProbe().strategy.fire===false && window.__arenaProbe().strategy.nodes.join(',')==='stay'")
+    page.locator('#resetStrategyBtn').click()
+    page.wait_for_function('window.__arenaProbe().strategy.fire===true')
+
+    # Reorder GPT's tree, save, and restore defaults.
+    page.get_by_role('button', name='GPT', exact=True).click()
+    page.locator('#resetStrategyBtn').click()
+    page.wait_for_function("window.__arenaProbe().strategy.nodes.join(',')==='dodge,random,chase'")
+    page.locator('.strategy-node[data-id="dodge"] .node-buttons button').nth(1).click()
+    page.locator('#saveStrategyBtn').click()
+    page.wait_for_function("window.__arenaProbe().strategy.nodes.join(',')==='random,dodge,chase'")
+    page.locator('#resetStrategyBtn').click()
+    page.wait_for_function("window.__arenaProbe().strategy.nodes.join(',')==='dodge,random,chase'")
+    page.screenshot(path=str(out / 'waiting.png'), full_page=True)
+
+    page.locator('#overlayStartBtn').click()
+    page.wait_for_function("window.__arenaProbe().status==='running'")
+    page.wait_for_function('window.__arenaProbe().frame>12')
+    page.screenshot(path=str(out / 'gameplay.png'), full_page=True)
+    page.locator('#pauseBtn').click()
+    page.wait_for_function("window.__arenaProbe().status==='paused'")
+    paused_frame = probe()['frame']
+    page.wait_for_timeout(250)
+    assert probe()['frame'] == paused_frame
+    page.locator('#pauseBtn').click()
+    page.wait_for_function("window.__arenaProbe().status==='running'")
+    page.locator('#restartBtn').click()
+    page.wait_for_timeout(250)
+    assert probe()['status'] == 'running'
+    page.locator('#muteBtn').click()
+    assert probe()['muted'] is True
+    page.locator('#muteBtn').click()
+    assert probe()['muted'] is False
+    page.wait_for_function("window.__arenaProbe().status==='ended'", timeout=12000)
+    page.screenshot(path=str(out / 'ended.png'), full_page=True)
+    page.locator('#replayBtn').click()
+    page.wait_for_function("window.__arenaProbe().mode==='replay'")
+    page.locator('#replayPlayBtn').click()
+    assert probe()['replayPlaying'] is False
+    maximum = page.locator('#replaySeek').get_attribute('max')
+    page.locator('#replaySeek').evaluate("el=>{el.value=String(Math.floor(Number(el.max)/2));el.dispatchEvent(new Event('input'))}")
+    assert probe()['replayIndex'] == int(maximum) // 2
+    page.locator('#exitReplayBtn').click()
+    assert probe()['mode'] == 'live' and probe()['status'] == 'ended'
+
+    mobile = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+    mobile.on('console', lambda m: errors.append('mobile: ' + m.text) if m.type == 'error' else None)
+    mobile.on('pageerror', lambda e: errors.append('mobile: ' + str(e)))
+    mobile.on('requestfailed', lambda r: failed.append('mobile: ' + r.url))
+    mobile.on('response', lambda r: bad.append(f'mobile: {r.status} {r.url}') if r.status >= 400 else None)
+    mobile.goto(BASE, wait_until='networkidle')
+    mobile.wait_for_function('window.__ARENA_READY__===true')
+    widths = mobile.evaluate('({v:innerWidth,d:document.documentElement.scrollWidth,b:document.body.scrollWidth})')
+    assert widths['d'] <= 390 and widths['b'] <= 390, widths
+    box = mobile.locator('#overlayStartBtn').bounding_box()
+    assert box['height'] < 70 and box['width'] < 260
+    mobile.screenshot(path=str(out / 'mobile.png'), full_page=True)
+    print('final probe:', probe())
+    print('mobile widths:', widths)
+    print('console errors:', errors)
+    print('failed requests:', failed)
+    print('HTTP errors:', bad)
+    assert not errors and not failed and not bad
+    browser.close()
+print('All browser, strategy, replay, and mobile checks passed')

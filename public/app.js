@@ -252,6 +252,115 @@ document.addEventListener('keydown', event => {
   else if (['running', 'paused'].includes(lastLive?.status)) sendControl('pause');
 });
 
+let strategyPlayers = {};
+let strategyDefinitions = [];
+let selectedPlayer = '';
+
+async function strategyRequest(body) {
+  const options = body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {};
+  const response = await fetch('/api/strategies', options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  return data;
+}
+
+function renderPlayerTabs() {
+  const tabs = $('playerTabs');
+  tabs.replaceChildren();
+  for (const name of Object.keys(strategyPlayers)) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'player-tab'; button.textContent = name;
+    button.setAttribute('aria-pressed', String(name === selectedPlayer));
+    button.addEventListener('click', () => { selectedPlayer = name; renderPlayerTabs(); renderStrategyEditor(); });
+    tabs.append(button);
+  }
+}
+
+function renderStrategyEditor() {
+  const config = strategyPlayers[selectedPlayer];
+  if (!config) return;
+  $('strategyEnabled').checked = config.enabled !== false;
+  $('strategyFire').checked = config.fire !== false;
+  const active = Array.isArray(config.nodes) ? config.nodes : [];
+  const activeSet = new Set(active);
+  const definitions = [
+    ...active.map(id => strategyDefinitions.find(item => item.id === id)).filter(Boolean),
+    ...strategyDefinitions.filter(item => !activeSet.has(item.id)),
+  ];
+  const container = $('strategyNodes'); container.replaceChildren();
+  definitions.forEach((definition, index) => {
+    const row = document.createElement('div');
+    row.className = 'strategy-node' + (activeSet.has(definition.id) ? '' : ' off');
+    row.dataset.id = definition.id;
+    const priority = document.createElement('span'); priority.className = 'strategy-priority';
+    priority.textContent = activeSet.has(definition.id) ? String(active.indexOf(definition.id) + 1).padStart(2, '0') : 'OFF';
+    const copy = document.createElement('label'); copy.className = 'strategy-node-copy';
+    const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = activeSet.has(definition.id);
+    checkbox.setAttribute('aria-label', `Enable ${definition.label}`);
+    checkbox.addEventListener('change', () => { row.classList.toggle('off', !checkbox.checked); });
+    const text = document.createElement('span');
+    const strong = document.createElement('strong'); strong.textContent = definition.label;
+    const small = document.createElement('small'); small.textContent = definition.description;
+    text.append(strong, small); copy.append(checkbox, text);
+    const buttons = document.createElement('div'); buttons.className = 'node-buttons';
+    for (const [label, direction] of [['↑', -1], ['↓', 1]]) {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'button'; button.textContent = label;
+      button.setAttribute('aria-label', `${definition.label}: move ${direction < 0 ? 'up' : 'down'}`);
+      button.disabled = (direction < 0 && index === 0) || (direction > 0 && index === definitions.length - 1);
+      button.addEventListener('click', () => {
+        const sibling = direction < 0 ? row.previousElementSibling : row.nextElementSibling;
+        if (!sibling) return;
+        if (direction < 0) container.insertBefore(row, sibling); else container.insertBefore(sibling, row);
+      });
+      buttons.append(button);
+    }
+    row.append(priority, copy, buttons); container.append(row);
+  });
+  $('strategyStatus').textContent = 'Ready · changes apply to the live client after saving.';
+}
+
+async function loadStrategies() {
+  try {
+    const data = await strategyRequest();
+    strategyPlayers = data.players || {};
+    strategyDefinitions = data.definitions || [];
+    if (!strategyPlayers[selectedPlayer]) selectedPlayer = Object.keys(strategyPlayers)[0] || '';
+    renderPlayerTabs(); renderStrategyEditor();
+  } catch (error) {
+    $('strategyStatus').textContent = `Strategy load failed: ${error.message}`;
+  }
+}
+
+$('saveStrategyBtn').addEventListener('click', async () => {
+  if (!selectedPlayer) return;
+  const button = $('saveStrategyBtn'); button.disabled = true;
+  const rows = [...$('strategyNodes').children];
+  const config = {
+    enabled: $('strategyEnabled').checked,
+    fire: $('strategyFire').checked,
+    nodes: rows.filter(row => row.querySelector('input').checked).map(row => row.dataset.id),
+  };
+  try {
+    const data = await strategyRequest({player: selectedPlayer, config});
+    strategyPlayers = data.players;
+    renderStrategyEditor();
+    $('strategyStatus').textContent = `Saved ${selectedPlayer} · live update sent.`;
+    toast(`${selectedPlayer} strategy updated.`);
+  } catch (error) {
+    $('strategyStatus').textContent = `Save failed: ${error.message}`;
+  } finally { button.disabled = false; }
+});
+
+$('resetStrategyBtn').addEventListener('click', async () => {
+  if (!selectedPlayer) return;
+  try {
+    const data = await strategyRequest({player: selectedPlayer, reset: true});
+    strategyPlayers = data.players;
+    renderStrategyEditor();
+    $('strategyStatus').textContent = `${selectedPlayer} restored to the default tree.`;
+  } catch (error) { $('strategyStatus').textContent = `Reset failed: ${error.message}`; }
+});
+
 window.__arenaProbe = () => ({
   ready: Boolean(window.__ARENA_READY__), connected, mode,
   status: (replayData ? replayData.snapshots[replayIndex] : lastLive)?.status,
@@ -259,6 +368,7 @@ window.__arenaProbe = () => ({
   muted: audio.muted, replayIndex, replayPlaying,
   tankCount: lastLive?.tanks.length || 0,
   effectCount: renderer.effects.length,
+  selectedPlayer, strategy: selectedPlayer ? strategyPlayers[selectedPlayer] : null,
 });
 
 function frame(now) {
@@ -276,5 +386,6 @@ function frame(now) {
 }
 
 updateAudio();
+loadStrategies();
 connect();
 requestAnimationFrame(frame);

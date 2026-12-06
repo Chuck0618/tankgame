@@ -1,0 +1,40 @@
+{
+  "players": {
+    "Claude": {
+      "enabled": true,
+      "fire": true,
+      "nodes": [
+        "dodge",
+        "random",
+        "chase"
+      ]
+    },
+    "DeepSeek": {
+      "enabled": true,
+      "fire": true,
+      "nodes": [
+        "dodge",
+        "random",
+        "chase"
+      ]
+    },
+    "GPT": {
+      "enabled": true,
+      "fire": true,
+      "nodes": [
+        "dodge",
+        "random",
+        "chase"
+      ]
+    },
+    "Gemini": {
+      "enabled": true,
+      "fire": true,
+      "nodes": [
+        "dodge",
+        "random",
+        "chase"
+      ]
+    }
+  }
+}

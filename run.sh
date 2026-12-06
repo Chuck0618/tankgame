@@ -4,8 +4,12 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 if [[ -z "${PYTHON:-}" && -x .venv/bin/python ]]; then PYTHON="$ROOT/.venv/bin/python"; fi
 PYTHON="${PYTHON:-python3}"
+export PYTHONPATH="$ROOT/.runtime${PYTHONPATH:+:$PYTHONPATH}"
 mkdir -p logs
-"$PYTHON" -m arena.server --host 127.0.0.1 --port 8000 >logs/server.log 2>&1 &
+make all
+SERVER_ARGS=(--host 127.0.0.1 --port 8000)
+if [[ "${TANK_AUTO_START:-1}" == "0" ]]; then SERVER_ARGS+=(--no-auto-start); fi
+./build/tank-server "${SERVER_ARGS[@]}" >logs/server.log 2>&1 &
 SERVER=$!
 "$PYTHON" -m clients.launch >logs/clients.log 2>&1 &
 CLIENTS=$!

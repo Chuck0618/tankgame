@@ -1,9 +1,11 @@
 """Cold-start four-process AI match and replay integration test."""
 import asyncio
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 
@@ -32,10 +34,11 @@ async def watch_match() -> None:
 def main() -> None:
     server = None
     clients = None
+    client_output = tempfile.TemporaryFile()
     try:
         server = subprocess.Popen([
-            sys.executable, "-m", "arena.server", "--port", str(PORT),
-            "--match-seconds", "3", "--tick-ms", "50",
+            os.environ.get("TANK_SERVER_BIN", str(ROOT / "build" / "tank-server")),
+            "--port", str(PORT), "--match-seconds", "3", "--tick-ms", "50",
         ], cwd=ROOT)
         deadline = time.time() + 10
         while True:
@@ -50,7 +53,7 @@ def main() -> None:
         clients = subprocess.Popen([
             sys.executable, "-m", "clients.launch", "--server",
             f"ws://127.0.0.1:{PORT}/ws/ai",
-        ], cwd=ROOT)
+        ], cwd=ROOT, stdout=client_output, stderr=subprocess.STDOUT)
         asyncio.run(watch_match())
         replay = ROOT / "replays" / "latest.json"
         deadline = time.time() + 5
@@ -61,7 +64,20 @@ def main() -> None:
         assert len(data["snapshots"]) > 10
         assert len(data["names"]) == 4
         print(f"Replay verified: {len(data['snapshots'])} snapshots")
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{PORT}/api/strategies",
+            data=json.dumps({"player": "GPT", "config": {"enabled": True, "fire": False, "nodes": ["stay"]}}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(request, timeout=3) as response:
+            strategy_response = json.load(response)
+        assert strategy_response["ok"] and strategy_response["players"]["GPT"]["nodes"] == ["stay"]
+        time.sleep(.3)
+        client_output.seek(0)
+        client_log = client_output.read().decode()
+        assert "GPT strategy updated" in client_log
+        print("Strategy API and live WebSocket update verified")
     finally:
+        client_output.close()
         for process in (clients, server):
             if process is not None and process.poll() is None:
                 process.terminate()

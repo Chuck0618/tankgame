@@ -1,0 +1,52 @@
+#pragma once
+#include "arena.hpp"
+#include <asio.hpp>
+#include <websocketpp/config/asio_no_tls.hpp>
+#include <websocketpp/server.hpp>
+#include <map>
+#include <set>
+
+namespace arena {
+class ArenaServer {
+public:
+    ArenaServer(Engine engine, std::string public_root, bool auto_start);
+    void run(const std::string &host, int port);
+
+private:
+    using server_t = websocketpp::server<websocketpp::config::asio>;
+    using handle = websocketpp::connection_hdl;
+    using handle_less = std::owner_less<handle>;
+    enum class Role { AI, VIEWER };
+    struct Peer { Role role; std::string name; std::string tank_id; };
+
+    Engine engine;
+    server_t server;
+    asio::io_service io;
+    asio::steady_timer timer;
+    std::string public_root;
+    bool auto_start, broadcast_started = false;
+    std::map<handle, Peer, handle_less> peers;
+    std::unordered_map<std::string, handle> ai_handles;
+    std::unordered_map<int, std::unordered_map<std::string, json>> inbox;
+    json strategies;
+    bool replay_saved = false;
+
+    void schedule_tick();
+    void tick();
+    void on_open(handle handle);
+    void on_close(handle handle);
+    void on_message(handle handle, server_t::message_ptr message);
+    void on_http(handle handle);
+    void send_json(handle handle, const json &message, bool state = false);
+    void publish(const json &snapshot);
+    void control(const json &message);
+    void accept_action(handle source, const json &message);
+    json default_strategy(const std::string &name) const;
+    json strategy_payload() const;
+    void load_strategies();
+    void save_strategies();
+    void send_strategy(const std::string &name);
+    void save_replay();
+    bool update_strategy(const json &body, std::string &error);
+};
+}

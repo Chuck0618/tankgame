@@ -124,3 +124,47 @@ Every snapshot is recorded after physical settlement. The viewer fetches `/api/r
 ## Health
 
 `GET /api/health` reports the protocol, current frame, match status, connected AI count, and viewer count.
+
+## Live strategy configuration
+
+`GET /api/strategies` returns the current player configurations and the available behavior-node definitions:
+
+```json
+{
+  "players": {
+    "GPT": {"enabled": true, "fire": true, "nodes": ["dodge", "random", "chase"]}
+  },
+  "definitions": []
+}
+```
+
+To save a player's tree, the viewer sends an HTTP POST:
+
+```json
+{
+  "player": "GPT",
+  "config": {"enabled": true, "fire": false, "nodes": ["dodge", "stay"]}
+}
+```
+
+To restore the default tree for one player:
+
+```json
+{"player":"GPT","reset":true}
+```
+
+Allowed nodes are `dodge`, `keep_distance`, `chase`, `orbit`, `random`, and `stay`. The server requires unique node IDs and persists the configuration atomically to `config/strategies.json`.
+
+After a successful update, the server immediately sends the matching AI connection:
+
+```json
+{
+  "type": "STRATEGY_CONFIG",
+  "ai_name": "GPT",
+  "config": {"enabled": true, "fire": false, "nodes": ["dodge", "stay"]}
+}
+```
+
+The same configuration is included in `WELCOME` so a reconnecting client receives the latest tree. `enabled=false` disables the built-in autopilot. `fire=false` suppresses firing without disabling movement.
+
+These settings control the built-in behavior-tree client. A custom `--module` strategy owns its own decisions and is not replaced by this configuration.

@@ -50,20 +50,51 @@ def threat_move(state: dict) -> str | None:
     return None
 
 
-def decide(state: dict, rng: random.Random | None = None) -> Action:
+def decide(state: dict, rng: random.Random | None = None, strategy: dict | None = None) -> Action:
     me = state.get("me", {})
     enemies = [e for e in state.get("enemies", []) if e.get("alive")]
     if not me.get("alive") or not enemies:
         return fallback()
+    if strategy is not None and not strategy.get("enabled", True):
+        return fallback()
     target = min(enemies, key=lambda enemy: enemy.get("distance", float("inf")))
-    move = threat_move(state)
-    if move is None:
-        if rng is not None and state["frame_id"] % 18 == 0:
-            move = rng.choice(["N", "NE", "E", "SE", "S", "SW", "W", "NW", "STAY"])
-        else:
-            move = toward(me, target)
-    return {"move": move, "fire": bool(me.get("cooldown_ready")),
-            "target_id": target["id"]}
+    nodes = strategy.get("nodes") if strategy is not None else None
+    if nodes is None:
+        move = threat_move(state)
+        if move is None:
+            if rng is not None and state["frame_id"] % 18 == 0:
+                move = rng.choice(["N", "NE", "E", "SE", "S", "SW", "W", "NW", "STAY"])
+            else:
+                move = toward(me, target)
+    else:
+        move = "STAY"
+        for node in nodes:
+            if node == "dodge":
+                candidate = threat_move(state)
+                if candidate is not None:
+                    move = candidate
+                    break
+            elif node == "chase":
+                move = toward(me, target)
+                break
+            elif node == "orbit":
+                dx, dy = target["x"] - me["x"], target["y"] - me["y"]
+                move = toward(me, {"x": me["x"] - dy, "y": me["y"] + dx})
+                break
+            elif node == "keep_distance":
+                if target.get("distance", float("inf")) < 200:
+                    dx, dy = target["x"] - me["x"], target["y"] - me["y"]
+                    move = toward(me, {"x": me["x"] - dx, "y": me["y"] - dy})
+                    break
+            elif node == "random" and state["frame_id"] % 18 == 0:
+                choices = ["N", "NE", "E", "SE", "S", "SW", "W", "NW", "STAY"]
+                move = rng.choice(choices) if rng is not None else choices[(state["frame_id"] // 18) % len(choices)]
+                break
+            elif node == "stay":
+                move = "STAY"
+                break
+    can_fire = bool(me.get("cooldown_ready")) and (strategy is None or strategy.get("fire", True))
+    return {"move": move, "fire": can_fire, "target_id": target["id"]}
 
 
 def load_decide(path: str | None) -> Callable[[dict], Action]:
@@ -81,8 +112,9 @@ def load_decide(path: str | None) -> Callable[[dict], Action]:
     return function
 
 
-async def run_client(server: str, name: str, function: Callable[[dict], Action], random_moves: bool) -> None:
+async def run_client(server: str, name: str, function: Callable, random_moves: bool, custom: bool) -> None:
     rng = random.Random(name) if random_moves else None
+    strategy_config = None
     delay = 0.5
     while True:
         try:
@@ -96,13 +128,20 @@ async def run_client(server: str, name: str, function: Callable[[dict], Action],
                         data = message.json()
                         if data.get("type") == "WELCOME":
                             tank_id = data["tank_id"]
+                            strategy_config = data.get("strategy", strategy_config)
                             print(f"{name} connected as {tank_id}", flush=True)
                             delay = 0.5
+                        elif data.get("type") == "STRATEGY_CONFIG":
+                            strategy_config = data.get("config", strategy_config)
+                            print(f"{name} strategy updated: {strategy_config}", flush=True)
                         elif data.get("type") == "STATE_UPDATE" and tank_id:
                             try:
                                 # A deep copy protects the transport buffer from custom code.
                                 state_copy = copy.deepcopy(data)
-                                result = function(state_copy, rng) if rng is not None else function(state_copy)
+                                if custom:
+                                    result = function(state_copy)
+                                else:
+                                    result = function(state_copy, rng, strategy_config)
                                 content = result.get("action", result) if isinstance(result, dict) else {}
                                 if not isinstance(content, dict):
                                     content = {}
@@ -130,7 +169,7 @@ def main() -> None:
     args = parser.parse_args()
     function = load_decide(args.module)
     try:
-        asyncio.run(run_client(args.server, args.name, function, args.random_moves))
+        asyncio.run(run_client(args.server, args.name, function, args.random_moves, bool(args.module)))
     except KeyboardInterrupt:
         pass
 

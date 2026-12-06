@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import argparse
+import signal
 import subprocess
 import sys
 import time
 
 
 def main() -> None:
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     parser = argparse.ArgumentParser(description="Launch independent Tank Arena AI processes")
     parser.add_argument("--server", default="ws://127.0.0.1:8000/ws/ai")
     parser.add_argument("--names", default="GPT,Claude,Gemini,DeepSeek")
