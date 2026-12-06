@@ -166,6 +166,25 @@ The server validates player names, booleans, known preset IDs, and code size (ma
 
 `enabled` and `fire` are always normalized to `true`, including legacy stored configurations and API requests that supply `false`. The browser exposes no disable controls. Every player uses Python code as its main strategy; there is no behavior-tree interpreter.
 
+## Custom presets and history clearing
+
+Save the current editor source as a persistent custom preset with `POST /api/presets`:
+
+```json
+{"label":"My Conservative","description":"Optional description","code":"def decide(state): ..."}
+```
+
+The server validates name/code sizes, generates a unique slug ID, and stores it under `custom_presets` in `config/strategies.json`. Built-ins cannot be overwritten. The response includes the complete preset catalogue and `preset_id`. `DELETE /api/presets` with `{"id":"my-conservative"}` deletes only that custom preset; assigned players retain their code as `preset: "custom"`.
+
+Clear permanent rankings and recent match history with:
+
+```json
+POST /api/history/clear
+{"confirm":"CLEAR"}
+```
+
+Replay files are not deleted. Viewer snapshots include `history_revision`, incremented after every settlement and clear; spectators refresh `/api/rankings` when it changes.
+
 ## Ammo, wall contact, and match settings
 
 Each tank snapshot additionally contains:

@@ -7,6 +7,7 @@ class PersistentStats {
 public:
     PersistentStats();
     void record_match(const Engine &engine);
+    void clear_history();
     bool rename_player(const std::string &old_name, const std::string &new_name, std::string &error);
     json payload() const;
 private:

@@ -75,10 +75,13 @@ async def current_snapshot():
             return await snapshot_until(ws, lambda _data: True)
 
 
-def request(path, body=None, expected=200):
+def request(path, body=None, expected=200, method=None):
     options = {}
     if body is not None:
-        options = {"data": json.dumps(body).encode(), "headers": {"Content-Type": "application/json"}, "method": "POST"}
+        options = {"data": json.dumps(body).encode(), "headers": {"Content-Type": "application/json"},
+                   "method": method or "POST"}
+    elif method:
+        options = {"method": method}
     try:
         with urllib.request.urlopen(urllib.request.Request(BASE + path, **options), timeout=4) as response:
             assert response.status == expected
@@ -153,6 +156,13 @@ def main():
             assert len(strategies["players"]) == 8 and len(strategies["presets"]) == 16
             assert len({preset["code"] for preset in strategies["presets"]}) == 16
             assert strategies["players"]["Copilot"]["preset"] == "conservative"
+            created = request("/api/presets", {"label": "Integration Custom",
+                "description": "Persistent custom preset test",
+                "code": "def decide(state):\n    return {\"move\":\"STAY\",\"fire\":False,\"target_id\":None}\n"})
+            assert created["ok"] and next(p for p in created["presets"] if p["id"] == created["preset_id"])["custom"] is True
+            assert len(created["presets"]) == 17
+            custom_id = created["preset_id"]
+            request("/api/presets", {"label": "", "code": "def decide(state): pass"}, expected=400)
             settings = request("/api/settings", {
                 "ammo_limit": 2, "ammo_infinite": False, "wall_damage_rate": 7.5,
                 "max_hp": 120, "tank_speed": 150, "bullet_speed": 420,
@@ -224,7 +234,15 @@ def main():
             after_restart = request("/api/rankings")
             assert after_restart["players"] == before_restart["players"]
             assert after_restart["history"] == before_restart["history"]
-            print("Strategy delivery, inactive-player rename, and persistent history verified")
+            persisted = request("/api/strategies")
+            assert len(persisted["presets"]) == 17
+            assert any(preset["id"] == custom_id and preset["custom"] for preset in persisted["presets"])
+            deleted = request("/api/presets", {"id": custom_id}, method="DELETE")
+            assert deleted["ok"] and len(deleted["presets"]) == 16
+            cleared = request("/api/history/clear", {"confirm": "CLEAR"})
+            assert cleared["ok"] and cleared["players"] == [] and cleared["history"] == []
+            assert request("/api/rankings")["players"] == []
+            print("Custom preset persistence/deletion and confirmed history clearing verified")
         finally:
             client_output.close()
             for process in (clients, server):

@@ -15,7 +15,8 @@ The complete manual is **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**. The d
 - Optional enlarged black central fortress with a larger hitbox, three visible spread barrels, independent HP, lowest-observed-attack-rate targeting, smooth turret rotation, alignment-gated three-round spreads, and wall-penetrating ammunition; all default strategies decline to target it
 - Finite/unlimited ammunition and elapsed-time wall damage with a default near-contact margin of only 2px beyond the collision body; ordinary nearby movement is safe
 - Sixteen complete, editable Python presets with distinct targeting, movement, evasion, range, and ammo policies; defensive styles avoid walls, while Hunter, Brawler, Berserker, and Avenger deliberately ignore wall damage
-- Live player-code editor, preset loading, always-on autopilot/firing, slot-specific reset, and renaming
+- Live player-code editor, save-as-custom-preset with persistent reload support, always-on autopilot/firing, slot-specific reset, and renaming
+- Confirmed clearing of permanent rankings and recent match history from the control room, with spectator revision synchronization and replay preservation
 - Persistent name-keyed rankings, player-colored win-rate row bands, and a newest-first archive of the latest 30 settlements
 - Settlement overlay with winner, current entrants' career records, recent matches, and restart countdown
 - Ten continuous synthesized background choices—Pulse, Ember, Glacier, Neon Circuit, Orbital, Forge, Mirage, Vanguard, Starlight, and Quantum—with separate music/effects volume sliders and persistent track/volume/mute preferences
@@ -70,7 +71,7 @@ curl -X POST http://127.0.0.1:8000/api/roster \
 | Path | Role |
 | --- | --- |
 | `presets/*.py` | The 16 canonical, complete preset source files; each exports `decide(state)` |
-| `config/strategies.json` | Each hosted player's currently assigned code, preset ID, and always-on flags; loaded at server startup |
+| `config/strategies.json` | Current player assignments plus custom presets saved from the browser; loaded at server startup |
 | `arena/presets.cpp` | Preset labels, descriptions, and catalogue order only—not player behavior |
 | `clients/mock.py` | Independent client process that compiles and executes the assigned Python code |
 
@@ -122,7 +123,7 @@ The fortress is excluded from connected-client counts, living-player elimination
 }
 ```
 
-Both datasets survive server restarts. They are outside the public mount and excluded from source control.
+Both datasets survive server restarts. They are outside the public mount and excluded from source control. **Clear history** requires confirmation and clears both datasets without deleting replay files. `POST /api/history/clear` additionally requires `{"confirm":"CLEAR"}`.
 
 ## Replays and spectators
 

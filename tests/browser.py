@@ -162,6 +162,18 @@ with sync_playwright() as p:
         page.locator('#saveStrategyBtn').click()
         page.wait_for_function("window.__arenaProbe().strategy.preset==='sentinel' && window.__arenaProbe().strategy.code.includes('custom edit')")
 
+        # Save the editor as a custom preset, verify persistence, then clean it up.
+        page.locator('#newPresetName').fill('Browser Custom')
+        page.locator('#saveAsPresetBtn').click()
+        page.wait_for_function('window.__arenaProbe().presetCount===17')
+        custom_id = page.locator('#strategyPreset option').last.get_attribute('value')
+        page.reload(wait_until='networkidle')
+        page.wait_for_function('window.__ARENA_READY__===true && window.__arenaProbe().presetCount===17')
+        assert page.locator(f'#strategyPreset option[value="{custom_id}"]').count() == 1
+        page.evaluate("""async id=>{const r=await fetch('/api/presets',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});if(!r.ok)throw new Error('delete failed')}""", custom_id)
+        page.reload(wait_until='networkidle')
+        page.wait_for_function('window.__ARENA_READY__===true && window.__arenaProbe().presetCount===16')
+
         # Sound defaults on; the first gesture unlocks it when autoplay is blocked.
         assert probe()['muted'] is False
         page.locator('#muteBtn').click()
@@ -362,6 +374,18 @@ with sync_playwright() as p:
         assert spectator_widths['d'] <= 390 and spectator_widths['b'] <= 390, spectator_widths
         assert_uniform_canvas(spectator)
         spectator.screenshot(path=str(OUT / 'spectator-mobile.png'), full_page=True)
+
+        # Pause to prevent a new settlement racing the clear operation, then confirm.
+        if probe()['status'] == 'ended':
+            page.locator('#restartBtn').click()
+            page.wait_for_function("window.__arenaProbe().status==='running'")
+        if probe()['status'] == 'running':
+            page.locator('#pauseBtn').click()
+            page.wait_for_function("window.__arenaProbe().status==='paused'")
+        page.once('dialog', lambda dialog: dialog.accept())
+        page.locator('#clearHistoryBtn').click()
+        page.wait_for_function('window.__arenaProbe().rankingCount===0 && window.__arenaProbe().history.length===0')
+        spectator.wait_for_function('window.__arenaProbe().rankings.length===0 && window.__arenaProbe().history.length===0')
         print('console errors:', errors)
         print('failed requests:', failed)
         print('HTTP errors:', bad)

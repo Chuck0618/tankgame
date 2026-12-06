@@ -74,6 +74,12 @@ void PersistentStats::record_match(const Engine &engine) {
     save();
 }
 
+void PersistentStats::clear_history() {
+    players = json::object();
+    history = json::array();
+    save();
+}
+
 bool PersistentStats::rename_player(const std::string &old_name, const std::string &new_name,
                                     std::string &error) {
     if (old_name == new_name) return true;

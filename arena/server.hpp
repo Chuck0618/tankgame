@@ -31,7 +31,9 @@ private:
     std::unordered_map<std::string, handle> ai_handles;
     std::unordered_map<int, std::unordered_map<std::string, json>> inbox;
     json strategies;
+    json custom_presets = json::object();
     PersistentStats rankings;
+    unsigned long long history_revision = 0;
     bool replay_saved = false;
     std::vector<std::string> roster_names;
     bool restart_pending = false;
@@ -50,6 +52,9 @@ private:
     void accept_action(handle source, const json &message);
     json default_strategy(const std::string &name) const;
     json strategy_payload() const;
+    json all_presets() const;
+    bool save_custom_preset(const json &body, std::string &error, std::string &preset_id);
+    bool delete_custom_preset(const json &body, std::string &error);
     void load_strategies();
     void save_strategies();
     void send_strategy(const std::string &name);

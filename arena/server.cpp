@@ -2,6 +2,7 @@
 #include "presets.hpp"
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -37,7 +38,8 @@ static std::string content_type(const std::string &path) {
     if (ends_with(path, ".svg")) return "image/svg+xml";
     return "application/octet-stream";
 }
-static json normalize_strategy(const json &input, const json &base, std::string &error) {
+static json normalize_strategy(const json &input, const json &base, const json &custom_presets,
+                               std::string &error) {
     json result = base;
     if (!input.is_object()) { error = "Strategy config must be an object"; return nullptr; }
     for (const char *field : {"enabled", "fire"}) {
@@ -56,7 +58,8 @@ static json normalize_strategy(const json &input, const json &base, std::string 
         result["code"] = input["code"];
     }
     if (input.contains("preset")) {
-        if (!input["preset"].is_string() || preset_code(input["preset"].get<std::string>()).empty()) {
+        const std::string id = input["preset"].is_string() ? input["preset"].get<std::string>() : "";
+        if (id != "custom" && preset_code(id).empty() && !custom_presets.contains(id)) {
             error = "Unknown strategy preset"; return nullptr;
         }
         result["preset"] = input["preset"];
@@ -88,8 +91,14 @@ json ArenaServer::default_strategy(const std::string &name) const {
             {"code", preset_code(preset)}};
 }
 
+json ArenaServer::all_presets() const {
+    auto result = strategy_presets();
+    for (const auto &[id, preset] : custom_presets.items()) result.push_back(preset);
+    return result;
+}
+
 json ArenaServer::strategy_payload() const {
-    return {{"players", strategies}, {"presets", strategy_presets()}};
+    return {{"players", strategies}, {"presets", all_presets()}};
 }
 
 void ArenaServer::load_strategies() {
@@ -97,20 +106,82 @@ void ArenaServer::load_strategies() {
     for (const auto &name : roster_names) strategies[name] = default_strategy(name);
     auto stored = read_json_file("config/strategies.json");
     if (!stored.is_object() || !stored.contains("players") || !stored["players"].is_object()) return;
+    if (stored.contains("custom_presets") && stored["custom_presets"].is_object()) {
+        for (const auto &[id, preset] : stored["custom_presets"].items()) {
+            if (id.empty() || !preset.is_object() || !preset.contains("code") ||
+                !preset["code"].is_string() || preset["code"].get<std::string>().empty() ||
+                preset["code"].get<std::string>().size() > 20000 ||
+                !preset.value("label", "").size() || preset.value("label", "").size() > 40) continue;
+            json item = preset; item["id"] = id; item["custom"] = true;
+            custom_presets[id] = std::move(item);
+        }
+    }
     for (const auto &name : roster_names) {
         if (!stored["players"].contains(name)) continue;
         json incoming = stored["players"][name];
         // Older tree-only configurations fall back to the Hunter code preset.
         if (incoming.value("mode", "") == "tree" && incoming.contains("nodes")) incoming.erase("code");
         std::string error;
-        auto normalized = normalize_strategy(incoming, strategies[name], error);
+        auto normalized = normalize_strategy(incoming, strategies[name], custom_presets, error);
         if (!normalized.is_null()) strategies[name] = normalized;
         else std::cerr << "Ignoring stored strategy for " << name << ": " << error << '\n';
     }
 }
 
 void ArenaServer::save_strategies() {
-    write_atomic("config/strategies.json", json({{"players", strategies}}).dump(2) + "\n");
+    write_atomic("config/strategies.json",
+                 json({{"players", strategies}, {"custom_presets", custom_presets}}).dump(2) + "\n");
+}
+
+bool ArenaServer::save_custom_preset(const json &body, std::string &error, std::string &preset_id) {
+    if (!body.is_object() || !body.contains("label") || !body["label"].is_string() ||
+        !body.contains("code") || !body["code"].is_string()) {
+        error = "label and code are required"; return false;
+    }
+    std::string label = body["label"];
+    const auto first = label.find_first_not_of(" \t\n");
+    const auto last = label.find_last_not_of(" \t\n");
+    label = first == std::string::npos ? "" : label.substr(first, last - first + 1);
+    const std::string code = body["code"];
+    std::string description = body.value("description", "Custom strategy saved from Player code");
+    if (label.empty() || label.size() > 40) { error = "Preset name must contain 1–40 characters"; return false; }
+    if (description.size() > 160) { error = "Preset description is limited to 160 characters"; return false; }
+    if (code.empty() || code.size() > 20000) { error = "Preset code must contain 1–20000 bytes"; return false; }
+
+    std::string slug;
+    bool separator = false;
+    for (unsigned char c : label) {
+        if (std::isalnum(c)) {
+            if (separator && !slug.empty()) slug += '-';
+            slug += static_cast<char>(std::tolower(c));
+            separator = false;
+        } else separator = true;
+    }
+    if (slug.empty()) slug = "custom";
+    preset_id = slug;
+    int suffix = 2;
+    while (!preset_code(preset_id).empty() || custom_presets.contains(preset_id)) {
+        preset_id = slug + "-" + std::to_string(suffix++);
+    }
+    custom_presets[preset_id] = {{"id", preset_id}, {"label", label},
+                                 {"description", description}, {"code", code}, {"custom", true}};
+    save_strategies();
+    return true;
+}
+
+bool ArenaServer::delete_custom_preset(const json &body, std::string &error) {
+    if (!body.is_object() || !body.contains("id") || !body["id"].is_string()) {
+        error = "Custom preset id is required"; return false;
+    }
+    const std::string id = body["id"];
+    if (!custom_presets.contains(id)) { error = "Custom preset not found"; return false; }
+    custom_presets.erase(id);
+    // Existing players retain their code as a custom assignment after deletion.
+    for (auto &[name, strategy] : strategies.items()) {
+        if (strategy.value("preset", "") == id) strategy["preset"] = "custom";
+    }
+    save_strategies();
+    return true;
 }
 
 void ArenaServer::send_strategy(const std::string &name) {
@@ -132,7 +203,7 @@ bool ArenaServer::update_strategy(const json &body, std::string &error) {
         strategies[name] = default_strategy(name);
     } else {
         if (!body.contains("config")) { error = "config is required"; return false; }
-        auto normalized = normalize_strategy(body["config"], strategies[name], error);
+        auto normalized = normalize_strategy(body["config"], strategies[name], custom_presets, error);
         if (normalized.is_null()) return false;
         strategies[name] = std::move(normalized);
     }
@@ -309,6 +380,7 @@ json ArenaServer::viewer_snapshot() const {
     snapshot["server_slots"] = roster["server_slots"];
     snapshot["auto_restart_seconds"] = roster["auto_restart_seconds"];
     snapshot["restart_in"] = roster["restart_in"];
+    snapshot["history_revision"] = history_revision;
     return snapshot;
 }
 
@@ -557,6 +629,22 @@ void ArenaServer::on_http(handle handle) {
         connection->append_header("Content-Type", "application/json; charset=utf-8");
         connection->set_body(rankings.payload().dump()); return;
     }
+    if (path == "/api/history/clear") {
+        std::string error;
+        auto body = json::parse(connection->get_request_body(), nullptr, false);
+        bool ok = method == "POST" && body.value("confirm", "") == "CLEAR";
+        if (!ok) {
+            connection->set_status(websocketpp::http::status_code::bad_request);
+            connection->append_header("Content-Type", "application/json; charset=utf-8");
+            connection->set_body("{\"ok\":false,\"error\":\"POST with confirm=CLEAR is required\"}"); return;
+        }
+        rankings.clear_history();
+        ++history_revision;
+        json response = rankings.payload(); response["ok"] = true;
+        response["cleared"] = "rankings and recent match history";
+        connection->append_header("Content-Type", "application/json; charset=utf-8");
+        connection->set_body(response.dump()); return;
+    }
     if (path == "/api/roster") {
         if (method == "POST") {
             std::string error;
@@ -571,6 +659,22 @@ void ArenaServer::on_http(handle handle) {
         }
         connection->append_header("Content-Type", "application/json; charset=utf-8");
         return;
+    }
+    if (path == "/api/presets") {
+        if (method != "POST" && method != "DELETE") {
+            connection->set_status(websocketpp::http::status_code::method_not_allowed);
+            connection->set_body("method not allowed\n"); return;
+        }
+        std::string error, preset_id;
+        auto body = json::parse(connection->get_request_body(), nullptr, false);
+        bool ok = method == "POST" ? save_custom_preset(body, error, preset_id)
+                                   : delete_custom_preset(body, error);
+        connection->set_status(ok ? websocketpp::http::status_code::ok : websocketpp::http::status_code::bad_request);
+        json response = strategy_payload(); response["ok"] = ok;
+        if (!preset_id.empty()) response["preset_id"] = preset_id;
+        if (!ok) response["error"] = error;
+        connection->append_header("Content-Type", "application/json; charset=utf-8");
+        connection->set_body(response.dump()); return;
     }
     if (path == "/api/players/rename") {
         if (method != "POST") {
@@ -641,6 +745,7 @@ void ArenaServer::save_replay() {
     write_atomic("replays/replay-" + std::to_string(stamp) + ".json", engine.replay().dump());
     write_atomic("replays/latest.json", engine.replay().dump());
     rankings.record_match(engine);
+    ++history_revision;
     replay_saved = true;
 }
 

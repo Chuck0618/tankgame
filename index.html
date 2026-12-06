@@ -108,7 +108,7 @@
           <button class="button" id="renamePlayerBtn" type="button">Rename player</button>
         </div>
         <div class="strategy-code-wrap" id="strategyCodeWrap"><label for="strategyCode">Python strategy · this code is the player's main decision logic</label><textarea id="strategyCode" spellcheck="false" aria-label="Python strategy code"></textarea><p>Run trusted code only. Execution occurs in the selected player's independent client process.</p></div>
-        <div class="strategy-actions"><button class="button primary" id="saveStrategyBtn" type="button">Save and apply</button><button class="button" id="resetStrategyBtn" type="button">Restore slot preset</button><span id="strategyStatus" role="status">Loading strategy data…</span></div>
+        <div class="strategy-actions"><button class="button primary" id="saveStrategyBtn" type="button">Save and apply</button><button class="button" id="resetStrategyBtn" type="button">Restore slot preset</button><input id="newPresetName" type="text" maxlength="40" autocomplete="off" placeholder="Preset name" aria-label="New custom preset name"><button class="button" id="saveAsPresetBtn" type="button">Save as preset</button><span id="strategyStatus" role="status">Loading strategy data…</span></div>
       </div>
     </section>
 
@@ -136,9 +136,9 @@
     </section>
 
     <section class="rankings-panel" aria-label="Permanent player rankings and match history">
-      <div class="section-heading"><div><span class="eyebrow">PERMANENT RECORDS</span><h2>Multi-match rankings</h2></div><span>IDENTITY: PLAYER NAME</span></div>
+      <div class="section-heading"><div><span class="eyebrow">PERMANENT RECORDS</span><h2>Multi-match rankings</h2></div><div class="ranking-controls"><span>IDENTITY: PLAYER NAME</span><button class="button danger" id="clearHistoryBtn" type="button">Clear history</button></div></div>
       <div class="rankings-table"><table><thead><tr><th>Rank</th><th>Player</th><th>Matches</th><th>Win rate</th><th>Wins</th><th>Losses</th><th>Kills</th><th>Deaths</th></tr></thead><tbody id="rankingsBody"></tbody></table></div>
-      <p class="rankings-note">Stored permanently by player name, not by a client process or tank ID. Renaming transfers the existing record. The fortress is excluded.</p>
+      <p class="rankings-note">Stored permanently by player name, not by a client process or tank ID. Renaming transfers the existing record. The fortress is excluded. Clearing removes rankings and match history, not replay files. <span id="historyStatus" role="status"></span></p>
       <div class="section-heading history-heading"><div><span class="eyebrow">SETTLEMENT ARCHIVE</span><h2>Recent match history</h2></div><span>LAST 30 MATCHES</span></div>
       <div class="rankings-table"><table><thead><tr><th>Finished</th><th>Winner</th><th>Reason</th><th>Players</th><th>Frames</th><th>Duration</th></tr></thead><tbody id="historyBody"></tbody></table></div>
     </section>

@@ -129,3 +129,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @media(max-width:600px){.spectator-audio-controls .spectator-track-choice{grid-template-columns:auto minmax(0,1fr);flex-basis:100%}}
 
 .fortress-row .tank-swatch{border:1px solid #7d888f}
+
+.ranking-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.button.danger{border-color:#a84d4d;color:#ff9a9a;background:#2a1d22}
+.button.danger:hover:not(:disabled){background:#43252b;border-color:#d56a6a}
+#newPresetName{min-width:150px;max-width:220px;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);color:var(--text)}
+@media(max-width:600px){.ranking-controls{align-items:flex-end;flex-direction:column}#newPresetName{min-width:0;width:100%;max-width:none}.strategy-actions{align-items:stretch}}

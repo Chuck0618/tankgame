@@ -463,18 +463,25 @@ function renderStrategyEditor() {
   $('strategyStatus').textContent = `${preset?.label || config.preset || 'Custom'} · ${preset?.description || 'Custom Python decide(state) is active on this client.'}`;
 }
 
+function renderPresetOptions(preferred = '') {
+  const select = $('strategyPreset');
+  const current = preferred || select.value;
+  select.replaceChildren();
+  for (const preset of strategyPresets) {
+    const option = document.createElement('option'); option.value = preset.id;
+    option.textContent = preset.custom ? `${preset.label} · Custom` : preset.label;
+    option.title = preset.description;
+    select.append(option);
+  }
+  if ([...select.options].some(option => option.value === current)) select.value = current;
+}
+
 async function loadStrategies() {
   try {
     const data = await strategyRequest();
     strategyPlayers = data.players || {};
     strategyPresets = data.presets || [];
-    const select = $('strategyPreset'); select.replaceChildren();
-    for (const preset of strategyPresets) {
-      const option = document.createElement('option'); option.value = preset.id;
-      option.textContent = preset.label;
-      option.title = preset.description;
-      select.append(option);
-    }
+    renderPresetOptions(strategyPlayers[selectedPlayer]?.preset || '');
     if (!strategyPlayers[selectedPlayer]) selectedPlayer = Object.keys(strategyPlayers)[0] || '';
     renderPlayerTabs(); renderStrategyEditor();
   } catch (error) {
@@ -506,6 +513,24 @@ $('saveStrategyBtn').addEventListener('click', async () => {
   } catch (error) {
     $('strategyStatus').textContent = `Save failed: ${error.message}`;
   } finally { button.disabled = false; }
+});
+
+$('saveAsPresetBtn').addEventListener('click', async () => {
+  const label = $('newPresetName').value.trim();
+  if (!label) { $('strategyStatus').textContent = 'Enter a name before saving this code as a preset.'; return; }
+  const button = $('saveAsPresetBtn'); button.disabled = true;
+  try {
+    const response = await fetch('/api/presets', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({label, description: `Custom strategy saved from ${selectedPlayer}`, code: $('strategyCode').value})});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    strategyPresets = data.presets || [];
+    renderPresetOptions(data.preset_id);
+    $('newPresetName').value = '';
+    $('strategyStatus').textContent = `Saved custom preset ${data.preset_id}. It remains available after reload; apply it only when ready.`;
+    toast(`Preset ${data.preset_id} saved.`);
+  } catch (error) { $('strategyStatus').textContent = `Preset save failed: ${error.message}`; }
+  finally { button.disabled = false; }
 });
 
 $('resetStrategyBtn').addEventListener('click', async () => {
@@ -609,6 +634,23 @@ async function loadRankings() {
     renderRankingsData();
   } catch (error) { $('settingsStatus').textContent = `Rankings load failed: ${error.message}`; }
 }
+
+$('clearHistoryBtn').addEventListener('click', async () => {
+  if (!window.confirm('Clear all permanent rankings and recent match history? Replay files will be kept.')) return;
+  const button = $('clearHistoryBtn'); button.disabled = true;
+  try {
+    const response = await fetch('/api/history/clear', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({confirm: 'CLEAR'})});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    rankingsData = data;
+    renderRankingsData();
+    if (lastLive) { renderStandings(lastLive); renderSettlementHistory(lastLive); }
+    $('historyStatus').textContent = 'Rankings and match history cleared; replays were kept.';
+    toast('History cleared.');
+  } catch (error) { $('historyStatus').textContent = `Clear failed: ${error.message}`; }
+  finally { button.disabled = false; }
+});
 
 let matchSettings = {};
 const parameterFields = {

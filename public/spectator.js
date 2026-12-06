@@ -9,6 +9,7 @@ let latest = null;
 let delay = 400;
 let lastEventFrame = 0;
 let rankingsData = {players: [], history: []};
+let historyRevision = null;
 
 function recordFor(name) {
   return rankingsData.players.find(player => player.name === name) || null;
@@ -131,6 +132,10 @@ async function loadRankings() {
 function render(snapshot) {
   const previousStatus = latest?.status;
   latest = snapshot;
+  if (snapshot.history_revision !== undefined && snapshot.history_revision !== historyRevision) {
+    historyRevision = snapshot.history_revision;
+    loadRankings();
+  }
   renderer.setSnapshot(snapshot);
   processVisualEvents(snapshot);
   $('timeLeft').textContent = snapshot.time_left.toFixed(1);
