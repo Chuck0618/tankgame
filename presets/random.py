@@ -51,8 +51,8 @@ def decide(state):
     return result(me, target, wall_escape(state) or move)
 
 
-# Wall safety is local to this preset: react to visible geometry before damage,
-# and give an active wall-damage warning priority over the normal movement style.
+# Move normally until the engine activates the actual wall-damage warning.
+# Only then override this preset's ordinary movement and leave the danger band.
 def wall_direction(dx, dy):
     if abs(dx) < 1e-9 and abs(dy) < 1e-9:
         return "STAY"
@@ -71,6 +71,8 @@ def wall_escape(state):
     width, height = state.get("map_width", 960), state.get("map_height", 600)
     margin = 72.0
     warning = bool(me.get("wall_touching"))
+    if not warning:
+        return None
     rx = ry = 0.0
     # Repulsion from the four damage-active map boundaries.
     if x < margin: rx += (margin - x) / margin

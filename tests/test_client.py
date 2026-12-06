@@ -58,12 +58,16 @@ class ClientCodeTests(unittest.TestCase):
                     continue
                 self.assertEqual(avoided["move"], "W")
 
-                # Proactive boundary avoidance works before the first damage tick.
-                boundary = state()
-                boundary["me"].update(x=30, y=100, wall_touching=False)
-                boundary["walls"] = []
-                avoided = run_strategy(boundary, {"code": source, "enabled": True, "fire": True})
-                self.assertEqual(avoided["move"], "E")
+                # With no active warning, identical nearby geometry must not repel tanks.
+                clear = state()
+                clear["me"].update(x=100, y=100, wall_touching=False)
+                clear["walls"] = []
+                nearby = state()
+                nearby["me"].update(x=100, y=100, wall_touching=False)
+                nearby["walls"] = [{"x": 115, "y": 0, "w": 20, "h": 600}]
+                normal = run_strategy(clear, {"code": source, "enabled": True, "fire": True})
+                near_wall = run_strategy(nearby, {"code": source, "enabled": True, "fire": True})
+                self.assertEqual(near_wall, normal)
 
     def test_disabled_autopilot_uses_fallback(self):
         source = '''def decide(state):

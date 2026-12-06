@@ -84,7 +84,7 @@ Select any of the eight player tabs, choose a preset, press **Load preset into e
 | Ammo Quartermaster | Conserve finite rounds and disengage at low ammo |
 | Kill-leader Avenger | Prioritize the current kill leader |
 
-The corresponding source files are real modules under `presets/`. Eleven tactical/defensive modules include visible-wall and boundary repulsion within 72px, with priority escape when `me.wall_touching` is true. Hunter, Brawler, Berserker, and Avenger contain no wall-avoidance branch and make exactly the same decision whether wall damage is active or not. The C++ server reads the complete contents for `GET /api/strategies`; no decision-tree interpreter exists.
+The corresponding source files are real modules under `presets/`. Eleven tactical/defensive modules move normally near walls while `me.wall_touching` is false and calculate an escape direction only when that warning becomes true. Hunter, Brawler, Berserker, and Avenger contain no wall-avoidance branch and make exactly the same decision whether wall damage is active or not. The C++ server reads the complete contents for `GET /api/strategies`; no decision-tree interpreter exists.
 
 ## Match rules and audio
 
