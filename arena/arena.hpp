@@ -31,6 +31,7 @@ struct Tank {
     bool alive = true, connected = false;
     double cooldown = 0.0;
     int kills = 0, deaths = 0;
+    int shots_fired = 0;
     std::string last_action = "STAY";
     bool last_fire = false;
     int ammo = 30;

@@ -11,7 +11,7 @@ The complete manual is **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**. The d
 - No preparation phase: automatic start when every selected entrant is online
 - Ten-second settlement countdown followed by an automatic fresh match on a new map
 - Random rectangular walls with enforced non-overlap and safe random spawn positions
-- Optional enlarged central fortress with a larger hitbox, three visible spread barrels, independent HP, inactivity targeting, smooth turret rotation, alignment-gated three-round spreads, and wall-penetrating ammunition; all default strategies decline to target it
+- Optional enlarged black central fortress with a larger hitbox, three visible spread barrels, independent HP, lowest-observed-attack-rate targeting, smooth turret rotation, alignment-gated three-round spreads, and wall-penetrating ammunition; all default strategies decline to target it
 - Finite/unlimited ammunition and elapsed-time wall damage with a default near-contact margin of only 2px beyond the collision body; ordinary nearby movement is safe
 - Sixteen complete, editable Python presets with distinct targeting, movement, evasion, range, and ammo policies; defensive styles avoid walls, while Hunter, Brawler, Berserker, and Avenger deliberately ignore wall damage
 - Live player-code editor, preset loading, always-on autopilot/firing, slot-specific reset, and renaming

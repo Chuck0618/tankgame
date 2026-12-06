@@ -54,7 +54,7 @@ export class ArenaRenderer {
         const tank = this.current.tanks.find(item => item.id === anchor);
         if (tank) {
           x = tank.x; y = tank.y;
-          color = tank.fortress ? '#ffd166' : COLORS[this.current.tanks.indexOf(tank) % COLORS.length];
+          color = tank.fortress ? '#aeb8be' : COLORS[this.current.tanks.indexOf(tank) % COLORS.length];
         }
       }
       if (event.tanks) {
@@ -146,7 +146,8 @@ export class ArenaRenderer {
   drawTank(tank, index, alpha) {
     const ctx = this.ctx;
     const point = this.position(tank, alpha);
-    const color = tank.fortress ? '#ffd166' : COLORS[index % COLORS.length];
+    const color = tank.fortress ? '#050505' : COLORS[index % COLORS.length];
+    const detailColor = tank.fortress ? '#c2cbd0' : color;
     ctx.save(); ctx.translate(point.x, point.y);
     if (!tank.alive) {
       ctx.globalAlpha = .48; ctx.strokeStyle = '#70808a'; ctx.lineWidth = 4;
@@ -160,6 +161,9 @@ export class ArenaRenderer {
     if (tank.fortress) ctx.scale(1.4, 1.4);
     ctx.fillStyle = '#081116'; ctx.fillRect(-18, -15, 36, 8); ctx.fillRect(-18, 7, 36, 8);
     ctx.fillStyle = color; ctx.fillRect(-15, -14, 29, 28);
+    if (tank.fortress) {
+      ctx.strokeStyle = detailColor; ctx.lineWidth = 1.2; ctx.strokeRect(-15, -14, 29, 28);
+    }
     ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(-12, -11, 23, 5);
     ctx.fillStyle = '#14232b'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = color;
@@ -180,7 +184,7 @@ export class ArenaRenderer {
     const labelY = point.y - (tank.fortress ? 49 : 34);
     ctx.textAlign = 'center'; ctx.font = '600 11px "Open Sans", sans-serif';
     ctx.fillStyle = '#071217'; ctx.fillRect(point.x - labelWidth / 2, labelY, labelWidth, 17);
-    ctx.fillStyle = color; ctx.fillText(tank.name, point.x, labelY + 12);
+    ctx.fillStyle = detailColor; ctx.fillText(tank.name, point.x, labelY + 12);
     if (tank.wall_touching) {
       ctx.strokeStyle = '#ff6e5f'; ctx.lineWidth = 2;
       ctx.strokeRect(point.x - 23, point.y - 20, 46, 42);
@@ -188,6 +192,6 @@ export class ArenaRenderer {
     const barWidth = tank.fortress ? 64 : 44;
     const barY = point.y + (tank.fortress ? 35 : 24);
     ctx.fillStyle = '#14262d'; ctx.fillRect(point.x - barWidth / 2, barY, barWidth, 5);
-    ctx.fillStyle = tank.hp > 30 ? color : '#ff5f56'; ctx.fillRect(point.x - barWidth / 2, barY, barWidth * tank.hp / tank.max_hp, 5);
+    ctx.fillStyle = tank.hp > 30 ? detailColor : '#ff5f56'; ctx.fillRect(point.x - barWidth / 2, barY, barWidth * tank.hp / tank.max_hp, 5);
   }
 }

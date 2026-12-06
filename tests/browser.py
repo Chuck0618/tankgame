@@ -212,6 +212,8 @@ with sync_playwright() as p:
         fortress = next(tank for tank in probe()['tanks'] if tank['id'] == 'FORT')
         assert fortress['max_hp'] == 12000 and 0 <= fortress['hp'] <= 12000, fortress
         assert fortress['ammo'] is None and fortress['ammo_infinite'] is True
+        swatch = page.locator('.standing.fortress-row .tank-swatch')
+        assert swatch.evaluate('(el)=>getComputedStyle(el).backgroundColor') == 'rgb(5, 5, 5)'
         if probe()['status'] == 'ended':
             page.locator('#restartBtn').click()
         page.wait_for_function("window.__arenaProbe().status==='running'")

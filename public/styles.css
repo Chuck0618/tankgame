@@ -127,3 +127,5 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .audio-mixer select,.spectator-audio-controls select{min-height:38px;min-width:0;width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);color:var(--text)}
 .spectator-audio-controls .spectator-track-choice{grid-template-columns:auto minmax(150px,210px)}
 @media(max-width:600px){.spectator-audio-controls .spectator-track-choice{grid-template-columns:auto minmax(0,1fr);flex-basis:100%}}
+
+.fortress-row .tank-swatch{border:1px solid #7d888f}

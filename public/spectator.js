@@ -36,7 +36,7 @@ function renderStandings(snapshot) {
     const winRate = record && !tank.fortress ? Number(record.win_rate) : 0;
     row.dataset.winRate = String(winRate);
     row.style.setProperty('--win-rate', `${Math.round(winRate * 1000) / 10}%`);
-    const playerColor = tank.fortress ? '#ffd166' : COLORS[snapshot.tanks.indexOf(tank) % COLORS.length];
+    const playerColor = tank.fortress ? '#050505' : COLORS[snapshot.tanks.indexOf(tank) % COLORS.length];
     row.style.setProperty('--player-color', playerColor);
     row.title = tank.fortress ? 'Arena hazard · no player record' : `${record?.wins || 0} career wins · ${Math.round(winRate * 100)}% win rate`;
 

@@ -166,6 +166,8 @@ json Engine::tank_dict(const Tank &tank) const {
         {"angle", tank.angle}, {"turret_angle", round3(tank.turret_angle)},
         {"alive", tank.alive}, {"cooldown_ready", tank.cooldown <= 0},
         {"kills", tank.kills}, {"deaths", tank.deaths}, {"connected", tank.connected},
+        {"shots_fired", tank.shots_fired},
+        {"attack_rate", round3(tank.shots_fired / std::max(1.0, config.match_seconds - time_left))},
         {"last_action", tank.last_action}, {"last_fire", tank.last_fire},
         {"ammo", (tank.fortress || config.ammo_infinite) ? json(nullptr) : json(tank.ammo)},
         {"ammo_infinite", tank.fortress || config.ammo_infinite}, {"wall_touching", tank.wall_touching},
@@ -259,6 +261,7 @@ void Engine::fire(Tank &tank, Tank &target) {
     tank.angle = nearest_direction(aim);
     spawn_bullet(tank, aim, false);
     tank.cooldown = config.bullet_cooldown;
+    ++tank.shots_fired;
     if (!config.ammo_infinite) tank.ammo = std::max(0, tank.ammo - 1);
     events.push_back({{"type", "SHOT"}, {"source", tank.id}, {"target", target.id}});
 }
@@ -275,17 +278,22 @@ void Engine::fire_fortress(Tank &fortress, Tank &target) {
 void Engine::update_fortress() {
     auto fort = by_id("FORT");
     if (!fort || !fort->alive) return;
-    Tank *target = by_id(fort->aim_target_id);
-    if (!target || target->fortress || !target->alive) {
-        target = nullptr;
-        fort->aim_target_id.clear();
-        for (auto &candidate : tanks) {
-            if (candidate.fortress || !candidate.alive) continue;
-            if (!target || candidate.idle_seconds > target->idle_seconds) target = &candidate;
+    // Prefer the lowest observed attack rate (accepted player shots divided by
+    // elapsed match seconds). Idle time is only the tie-breaker.
+    const double elapsed = std::max(1.0, config.match_seconds - time_left);
+    Tank *target = nullptr;
+    double target_rate = 0.0;
+    for (auto &candidate : tanks) {
+        if (candidate.fortress || !candidate.alive) continue;
+        const double rate = candidate.shots_fired / elapsed;
+        if (!target || rate < target_rate - 1e-9 ||
+            (std::abs(rate - target_rate) <= 1e-9 && candidate.idle_seconds > target->idle_seconds)) {
+            target = &candidate;
+            target_rate = rate;
         }
-        if (target) fort->aim_target_id = target->id;
     }
-    if (!target) { fort->turret_aligned = false; return; }
+    if (!target) { fort->turret_aligned = false; fort->aim_target_id.clear(); return; }
+    fort->aim_target_id = target->id;
 
     fort->aim_angle = std::atan2(target->y - fort->y, target->x - fort->x);
     const double delta = std::remainder(fort->aim_angle - fort->turret_angle,

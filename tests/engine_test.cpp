@@ -188,6 +188,22 @@ int main() {
         assert(replay["config"]["fortress_turn_rate"] == cfg.fortress_turn_rate);
     }
     {
+        GameConfig cfg = test_config(); cfg.fortress_enabled = true; cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B", "C", "D"}); e.status = "running";
+        e.time_left = e.config.match_seconds - 10;
+        e.tanks[0].x = 100; e.tanks[0].y = 100; e.tanks[0].shots_fired = 4; e.tanks[0].idle_seconds = 50;
+        e.tanks[1].x = 800; e.tanks[1].y = 100; e.tanks[1].shots_fired = 1; e.tanks[1].idle_seconds = 2;
+        e.tanks[2].x = 100; e.tanks[2].y = 500; e.tanks[2].shots_fired = 2;
+        e.tanks[3].x = 800; e.tanks[3].y = 500; e.tanks[3].shots_fired = 3;
+        e.step({});
+        assert(e.by_id("FORT")->aim_target_id == "T2");  // 0.1 shots/s is slower than 0.4 despite less idle time.
+        e.tanks[1].shots_fired = 4;
+        e.step({});
+        assert(e.by_id("FORT")->aim_target_id == "T3");  // Re-evaluate when another player becomes slower.
+        assert(e.snapshot()["tanks"][2]["shots_fired"] == 2);
+        assert(e.snapshot()["tanks"][2]["attack_rate"].is_number());
+    }
+    {
         GameConfig cfg = test_config(100, 2000); cfg.fortress_enabled = true; cfg.wall_damage_rate = 0;
         Engine e(cfg, {"A", "B", "C", "D"}); e.status = "running";
         e.walls = {{100, 0, 10, 600}};

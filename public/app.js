@@ -92,7 +92,7 @@ function renderStandings(snapshot) {
     const swatch = document.createElement('span');
     swatch.className = 'tank-swatch';
     const index = snapshot.tanks.indexOf(tank);
-    const playerColor = tank.fortress ? '#ffd166' : COLORS[index % COLORS.length];
+    const playerColor = tank.fortress ? '#050505' : COLORS[index % COLORS.length];
     swatch.style.background = playerColor;
     row.style.setProperty('--player-color', playerColor);
     const copy = document.createElement('div');
