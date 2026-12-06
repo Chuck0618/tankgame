@@ -571,7 +571,7 @@ To test a public deployment:
 ARENA_URL=https://huchq.cn:10004 python3 tests/browser.py
 ```
 
-The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous music advancement and mute, replay export, match controls, spectator read-only behavior, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, and mobile overflow.
+The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history, fifteen executable presets, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, continuous music advancement and mute, replay export, match controls, spectator read-only behavior, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, uniform X/Y Canvas scaling with centered letterboxing, 320–430px layouts, high-DPR displays, and mobile overflow.
 
 ## 12. Troubleshooting
 

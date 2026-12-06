@@ -26,6 +26,20 @@ def no_overlapping_walls(walls):
     return True
 
 
+def assert_uniform_canvas(page):
+    transform = page.evaluate("""()=>{
+      const canvas=document.getElementById('arena');
+      const m=canvas.getContext('2d').getTransform();
+      return {a:m.a,b:m.b,c:m.c,d:m.d,e:m.e,f:m.f,w:canvas.width,h:canvas.height};
+    }""")
+    assert transform['a'] > 0 and abs(transform['a'] - transform['d']) < 1e-6, transform
+    assert abs(transform['b']) < 1e-6 and abs(transform['c']) < 1e-6, transform
+    expected = min(transform['w'] / 960, transform['h'] / 600)
+    assert abs(transform['a'] - expected) < 1e-6, transform
+    assert abs(transform['e'] - (transform['w'] - 960 * expected) / 2) < 1e-6, transform
+    assert abs(transform['f'] - (transform['h'] - 600 * expected) / 2) < 1e-6, transform
+
+
 def restore_defaults():
     try:
         api('/api/settings', {'reset': True})
@@ -136,8 +150,9 @@ with sync_playwright() as p:
         page.locator('#ammoInfinite').check()
         page.locator('#saveSettingsBtn').click()
         page.wait_for_function('window.__arenaProbe().settings.ammo_infinite===true')
-        page.locator('#resetSettingsBtn').click()
-        page.wait_for_function('window.__arenaProbe().settings.max_hp===100')
+        with page.expect_response(lambda r: r.url.endswith('/api/settings') and r.request.method == 'POST'):
+            page.locator('#resetSettingsBtn').click()
+        page.wait_for_function('window.__arenaProbe().settings.max_hp===100 && window.__arenaProbe().settings.fortress_hp===10000 && window.__arenaProbe().settings.ammo_infinite===false')
         page.locator('#matchSeconds').fill('12')
         page.locator('#maxHp').fill('120')
         page.locator('#tankSpeed').fill('150')
@@ -147,7 +162,7 @@ with sync_playwright() as p:
         page.locator('#fortressHp').fill('12000')
         page.locator('#fortressEnabled').check()
         page.locator('#saveSettingsBtn').click()
-        page.wait_for_function('window.__arenaProbe().settings.fortress_enabled===true && window.__arenaProbe().tankCount===5')
+        page.wait_for_function('window.__arenaProbe().settings.fortress_enabled===true && window.__arenaProbe().settings.fortress_hp===12000 && window.__arenaProbe().tankCount===5')
         assert probe()['connectedClients'] == 8
         assert page.locator('.connection-item').count() == 8
         alive_view = page.evaluate("""()=>{const p=window.__arenaProbe();return {text:document.getElementById('aliveCount').textContent,living:p.tanks.filter(t=>!t.fortress&&t.alive).length}}""")
@@ -222,11 +237,18 @@ with sync_playwright() as p:
         mobile.wait_for_function('window.__ARENA_READY__===true')
         widths = mobile.evaluate('({v:innerWidth,d:document.documentElement.scrollWidth,b:document.body.scrollWidth})')
         assert widths['d'] <= 390 and widths['b'] <= 390, widths
+        assert_uniform_canvas(mobile)
         assert mobile.locator('.connection-item').count() == 8
         assert mobile.locator('.participant-option').count() == 8
         button = mobile.locator('#restartBtn').bounding_box()
         assert button['height'] < 70 and button['width'] < 260
         mobile.screenshot(path=str(OUT / 'mobile.png'), full_page=True)
+        mobile.set_viewport_size({'width': 320, 'height': 700})
+        mobile.wait_for_timeout(250)
+        narrow = mobile.evaluate('({inner:innerWidth,d:document.documentElement.scrollWidth,b:document.body.scrollWidth})')
+        assert narrow == {'inner': 320, 'd': 320, 'b': 320}, narrow
+        assert_uniform_canvas(mobile)
+        mobile.screenshot(path=str(OUT / 'mobile-320.png'), full_page=True)
 
         spectator = browser.new_page(viewport={'width': 1200, 'height': 850})
         spectator.on('console', lambda message: errors.append('spectator: ' + message.text) if message.type == 'error' else None)
@@ -247,6 +269,13 @@ with sync_playwright() as p:
         page.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_DAMAGE')", timeout=60000)
         spectator.wait_for_function("window.__arenaProbe().seenEffects.includes('WALL_DAMAGE')", timeout=60000)
         spectator.screenshot(path=str(OUT / 'spectator.png'), full_page=True)
+        assert_uniform_canvas(spectator)
+        spectator.set_viewport_size({'width': 390, 'height': 844})
+        spectator.wait_for_timeout(250)
+        spectator_widths = spectator.evaluate('({d:document.documentElement.scrollWidth,b:document.body.scrollWidth})')
+        assert spectator_widths['d'] <= 390 and spectator_widths['b'] <= 390, spectator_widths
+        assert_uniform_canvas(spectator)
+        spectator.screenshot(path=str(OUT / 'spectator-mobile.png'), full_page=True)
         print('console errors:', errors)
         print('failed requests:', failed)
         print('HTTP errors:', bad)

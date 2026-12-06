@@ -93,9 +93,17 @@ export class ArenaRenderer {
     const snapshot = this.current;
     const ctx = this.ctx;
     const width = snapshot.map_width, height = snapshot.map_height;
-    const scaleX = this.canvas.width / width, scaleY = this.canvas.height / height;
+    // Preserve the arena's 16:10 world geometry on every viewport. Narrow phone
+    // containers get centered letterboxing instead of stretched tanks and walls.
+    const scale = Math.min(this.canvas.width / width, this.canvas.height / height);
+    const offsetX = (this.canvas.width - width * scale) / 2;
+    const offsetY = (this.canvas.height - height * scale) / 2;
     const alpha = this.reducedMotion ? 1 : clamp((now - this.receivedAt) / this.interval, 0, 1);
-    ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.fillStyle = '#0b171d';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
     const background = ctx.createLinearGradient(0, 0, width, height);
     background.addColorStop(0, '#10242c'); background.addColorStop(1, '#0a171f');
     ctx.fillStyle = background; ctx.fillRect(0, 0, width, height);
