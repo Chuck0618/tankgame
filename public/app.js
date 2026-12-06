@@ -85,7 +85,7 @@ function renderStandings(snapshot) {
     const strong = document.createElement('strong');
     strong.textContent = tank.name;
     const small = document.createElement('small');
-    small.textContent = tank.alive ? tank.id : 'DESTROYED';
+    small.textContent = tank.alive ? `${tank.id} · ${tank.connected ? 'ONLINE' : 'OFFLINE'}` : 'DESTROYED';
     copy.append(strong, small); name.append(swatch, copy);
     const kills = document.createElement('span'); kills.className = 'kills'; kills.textContent = tank.kills;
     const hp = document.createElement('span'); hp.className = 'hp'; hp.textContent = `${tank.hp}`;
@@ -95,16 +95,48 @@ function renderStandings(snapshot) {
   $('aliveCount').textContent = `${snapshot.tanks.filter(tank => tank.alive).length} alive`;
 }
 
+function renderConnectionRoster(snapshot) {
+  const connectedCount = snapshot.tanks.filter(tank => tank.connected).length;
+  $('connectionSummary').textContent = `${connectedCount} / ${snapshot.tanks.length} clients connected`;
+  const roster = $('connectionRoster');
+  roster.replaceChildren();
+  for (const tank of snapshot.tanks) {
+    const item = document.createElement('div');
+    item.className = 'connection-item' + (tank.connected ? ' online' : '');
+    const dot = document.createElement('span'); dot.className = 'dot';
+    const name = document.createElement('strong'); name.textContent = tank.name;
+    const state = document.createElement('small'); state.textContent = tank.connected ? 'CONNECTED' : 'WAITING';
+    item.append(dot, name, state); roster.append(item);
+  }
+}
+
+function updatePlayerConnections(snapshot) {
+  for (const button of document.querySelectorAll('.player-tab[data-player]')) {
+    const tank = snapshot.tanks.find(item => item.name === button.dataset.player);
+    button.classList.toggle('online', Boolean(tank?.connected));
+    button.title = tank?.connected ? 'Client connected' : 'Client not connected';
+  }
+}
+
 function updateUI(snapshot) {
   $('timeLeft').textContent = snapshot.time_left.toFixed(1);
   $('frameId').textContent = snapshot.frame_id;
   renderStandings(snapshot);
+  renderConnectionRoster(snapshot);
+  updatePlayerConnections(snapshot);
+  if (connected) {
+    const online = snapshot.tanks.filter(tank => tank.connected).length;
+    $('connectionText').textContent = `${online}/${snapshot.tanks.length} clients online`;
+  }
   const status = snapshot.status;
+  const preparing = ['waiting', 'preparing'].includes(status);
   $('pauseBtn').textContent = status === 'paused' ? 'Resume' : 'Pause';
   const replaying = mode === 'replay';
-  $('startBtn').disabled = replaying || status !== 'waiting';
+  $('connectionSummary').hidden = !preparing;
+  $('connectionRoster').hidden = !preparing;
+  $('startBtn').disabled = replaying || !preparing;
   $('pauseBtn').disabled = replaying || !['running', 'paused'].includes(status);
-  $('restartBtn').disabled = replaying || status === 'waiting';
+  $('restartBtn').disabled = replaying || preparing;
   $('replayBtn').disabled = replaying;
   $('replayControls').hidden = !replaying;
   $('replayBadge').hidden = !replaying;
@@ -114,15 +146,15 @@ function updateUI(snapshot) {
     return;
   }
   $('overlay').hidden = status === 'running' && connected;
-  $('overlayStartBtn').hidden = !['waiting', 'ended'].includes(status) || !connected;
+  $('overlayStartBtn').hidden = !(preparing || status === 'ended') || !connected;
   if (!connected) {
     $('overlayKicker').textContent = 'TRANSPORT DISCONNECTED';
     $('overlayTitle').textContent = 'Reconnecting to the engine';
     $('overlayText').textContent = 'The latest received frame remains visible while the viewer reconnects.';
-  } else if (status === 'waiting') {
-    $('overlayKicker').textContent = 'READY FOR COMPETITORS';
-    $('overlayTitle').textContent = 'Waiting for the arena';
-    $('overlayText').textContent = 'Connect at least two AI clients, then start the authoritative simulation.';
+  } else if (preparing) {
+    $('overlayKicker').textContent = 'PREPARATION PHASE';
+    $('overlayTitle').textContent = 'Players are taking positions';
+    $('overlayText').textContent = 'Each tank starts at a random safe position. Verify that every client is online, then start the match.';
     $('overlayStartBtn').textContent = 'Start match →';
   } else if (status === 'paused') {
     $('overlayKicker').textContent = 'SIMULATION PAUSED';
@@ -271,6 +303,7 @@ function renderPlayerTabs() {
     const button = document.createElement('button');
     button.type = 'button'; button.className = 'player-tab'; button.textContent = name;
     button.setAttribute('aria-pressed', String(name === selectedPlayer));
+    button.dataset.player = name;
     button.addEventListener('click', () => { selectedPlayer = name; renderPlayerTabs(); renderStrategyEditor(); });
     tabs.append(button);
   }
@@ -369,6 +402,8 @@ window.__arenaProbe = () => ({
   tankCount: lastLive?.tanks.length || 0,
   effectCount: renderer.effects.length,
   selectedPlayer, strategy: selectedPlayer ? strategyPlayers[selectedPlayer] : null,
+  connectedClients: lastLive?.tanks.filter(tank => tank.connected).length || 0,
+  positions: lastLive ? Object.fromEntries(lastLive.tanks.map(tank => [tank.name, [tank.x, tank.y]])) : {},
 });
 
 function frame(now) {

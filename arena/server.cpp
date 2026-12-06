@@ -317,7 +317,7 @@ void ArenaServer::save_replay() {
 }
 
 void ArenaServer::tick() {
-    if (auto_start && engine.status == "waiting" && !engine.tanks.empty() &&
+    if (auto_start && engine.status == "preparing" && !engine.tanks.empty() &&
         std::all_of(engine.tanks.begin(), engine.tanks.end(), [](const Tank &tank) { return tank.connected; })) {
         engine.start(); broadcast_started = false;
     }

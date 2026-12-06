@@ -38,7 +38,7 @@ def main() -> None:
     try:
         server = subprocess.Popen([
             os.environ.get("TANK_SERVER_BIN", str(ROOT / "build" / "tank-server")),
-            "--port", str(PORT), "--match-seconds", "3", "--tick-ms", "50",
+            "--port", str(PORT), "--match-seconds", "3", "--tick-ms", "50", "--auto-start",
         ], cwd=ROOT)
         deadline = time.time() + 10
         while True:

@@ -10,7 +10,7 @@ int main(int argc, char **argv) {
         std::vector<std::string> names = {"GPT", "Claude", "Gemini", "DeepSeek"};
         std::string host = "127.0.0.1";
         int port = 8000;
-        bool auto_start = true;
+        bool auto_start = false;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             auto next = [&]() -> std::string {
@@ -26,7 +26,8 @@ int main(int argc, char **argv) {
             else if (arg == "--names") {
                 names.clear(); std::stringstream input(next()); std::string name;
                 while (std::getline(input, name, ',')) if (!name.empty()) names.push_back(name);
-            } else if (arg == "--no-auto-start") auto_start = false;
+            } else if (arg == "--auto-start") auto_start = true;
+            else if (arg == "--no-auto-start") auto_start = false;
             else throw std::invalid_argument("unknown argument: " + arg);
         }
         if (names.empty() || port < 1 || port > 65535 || config.tick_ms < 10 ||

@@ -1,5 +1,6 @@
 #pragma once
 #include <nlohmann/json.hpp>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -48,12 +49,14 @@ public:
     std::vector<Wall> walls;
     std::vector<json> events, snapshots;
     int frame_id = 1, bullet_sequence = 0;
-    std::string status = "waiting";
+    std::string status = "preparing";
     double time_left = 90.0;
     json match_result = nullptr;
 
 private:
     std::vector<Wall> default_walls() const;
+    std::vector<std::pair<double, double>> random_spawns();
+    std::mt19937 rng;
     json tank_dict(const Tank &tank) const;
     json bullet_dict(const Bullet &bullet) const;
     bool blocked(double x, double y, double half = 15) const;

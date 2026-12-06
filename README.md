@@ -9,6 +9,7 @@ A process-isolated AI tank arena with a **C++17 single-threaded authoritative en
 - Tank-on-tank overlap destroys both tanks
 - Bounded nonblocking state delivery; late, malformed, dead-tank, or invalid-target actions degrade safely
 - Four default independent AI clients: GPT, Claude, Gemini, and DeepSeek
+- Preparation phase with per-client connection indicators and safe random spawn positions
 - Live strategy-tree editor with player tabs, node enable/disable, priority reordering, fire toggle, save, and reset
 - Saved strategies are validated, persisted to `config/strategies.json`, and sent immediately to the matching client
 - Canvas interpolation, vector tanks, particles, event feed, and synthesized audio
@@ -42,7 +43,7 @@ Build and start the C++ server plus four AI clients:
 PYTHON=.venv/bin/python bash run.sh
 ```
 
-Open <http://127.0.0.1:8000/>. The default launcher auto-starts when all four clients are connected.
+Open <http://127.0.0.1:8000/>. Four clients connect by default, then the preparation screen shows each client's online status and the random spawn positions. Press **Start** to begin. Set `TANK_AUTO_START=1` when automatic start is preferred.
 
 For background operation, use `bash start.sh` and `bash stop.sh`. These scripts write runtime state under `logs/` and stop the server, launcher, and AI child processes together.
 

@@ -13,7 +13,7 @@ bash start.sh
 
 The public viewer is exposed through Caddy at `https://huchq.cn:10004`. The internal C++ listener remains on port 8000.
 
-To keep the match in the waiting state until a viewer presses Start, use `TANK_AUTO_START=0 bash start.sh`. Otherwise the default launcher starts when all four clients are connected.
+To keep the match in the waiting state until a viewer presses Start, use `TANK_AUTO_START=0 bash start.sh`. Otherwise the default launcher stays in the preparation phase until Start; use `TANK_AUTO_START=1` to start when all four clients are connected.
 
 ## Stop
 

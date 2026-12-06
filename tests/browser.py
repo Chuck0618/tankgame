@@ -19,7 +19,11 @@ with sync_playwright() as p:
     page.goto(BASE, wait_until='networkidle')
     page.wait_for_function('window.__ARENA_READY__ === true')
     probe = lambda: page.evaluate('window.__arenaProbe()')
-    assert probe()['status'] == 'waiting' and probe()['tankCount'] == 4
+    assert probe()['status'] == 'preparing' and probe()['tankCount'] == 4
+    assert probe()['connectedClients'] == 4
+    assert page.locator('.connection-item.online').count() == 4
+    assert '4 / 4' in page.locator('#connectionSummary').inner_text()
+    assert page.locator('.player-tab.online').count() == 4
     page.wait_for_function('window.__arenaProbe().selectedPlayer')
     assert page.locator('.strategy-node').count() == 6
 
@@ -56,14 +60,18 @@ with sync_playwright() as p:
     assert probe()['frame'] == paused_frame
     page.locator('#pauseBtn').click()
     page.wait_for_function("window.__arenaProbe().status==='running'")
+    before_restart = probe()['positions']
     page.locator('#restartBtn').click()
     page.wait_for_timeout(250)
     assert probe()['status'] == 'running'
+    after_restart = probe()['positions']
+    assert any(abs(before_restart[name][0] - after_restart[name][0]) > 1 or
+               abs(before_restart[name][1] - after_restart[name][1]) > 1 for name in before_restart)
     page.locator('#muteBtn').click()
     assert probe()['muted'] is True
     page.locator('#muteBtn').click()
     assert probe()['muted'] is False
-    page.wait_for_function("window.__arenaProbe().status==='ended'", timeout=12000)
+    page.wait_for_function("window.__arenaProbe().status==='ended'", timeout=120000)
     page.screenshot(path=str(out / 'ended.png'), full_page=True)
     page.locator('#replayBtn').click()
     page.wait_for_function("window.__arenaProbe().mode==='replay'")

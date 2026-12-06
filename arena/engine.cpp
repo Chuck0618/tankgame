@@ -1,5 +1,6 @@
 #include "arena.hpp"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <stdexcept>
 
@@ -11,24 +12,58 @@ static const std::unordered_map<std::string, std::pair<double, double>> DIRECTIO
 static double round3(double value) { return std::round(value * 1000.0) / 1000.0; }
 
 Engine::Engine(GameConfig config_, std::vector<std::string> names_)
-    : config(config_), names(std::move(names_)) { reset(); }
+    : config(config_), names(std::move(names_)), rng(std::random_device{}()) {
+    rng.seed(rng() ^ static_cast<unsigned long>(
+        std::chrono::high_resolution_clock::now().time_since_epoch().count()));
+    reset();
+}
 
 void Engine::reset() {
     walls = default_walls();
-    const std::vector<std::pair<double, double>> spawns = {
-        {70, 70}, {890, 70}, {70, 530}, {890, 530},
-        {480, 80}, {480, 520}, {80, 300}, {880, 300},
-    };
+    const auto spawns = random_spawns();
     tanks.clear();
+    const std::vector<std::string> angles = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
     for (size_t i = 0; i < names.size(); ++i) {
-        auto [x, y] = spawns[i % spawns.size()];
+        auto [x, y] = spawns[i];
         Tank tank; tank.id = "T" + std::to_string(i + 1); tank.name = names[i];
         tank.x = x; tank.y = y; tank.hp = config.max_hp;
+        tank.angle = angles[rng() % angles.size()];
         tanks.push_back(std::move(tank));
     }
     bullets.clear(); events.clear(); snapshots.clear();
-    frame_id = 1; bullet_sequence = 0; status = "waiting";
+    frame_id = 1; bullet_sequence = 0; status = "preparing";
     time_left = config.match_seconds; match_result = nullptr;
+}
+
+std::vector<std::pair<double, double>> Engine::random_spawns() {
+    std::vector<std::pair<double, double>> chosen;
+    std::uniform_real_distribution<double> xs(55.0, config.width - 55.0);
+    std::uniform_real_distribution<double> ys(55.0, config.height - 55.0);
+    for (size_t i = 0; i < names.size(); ++i) {
+        bool found = false;
+        for (int attempt = 0; attempt < 400 && !found; ++attempt) {
+            double x = xs(rng), y = ys(rng);
+            if (blocked(x, y, 24)) continue;
+            found = true;
+            for (const auto &[px, py] : chosen) {
+                if (std::hypot(x - px, y - py) < 90.0) { found = false; break; }
+            }
+            if (found) chosen.emplace_back(x, y);
+        }
+        // Deterministic fallback is used only if random rejection cannot find space.
+        for (double y = 60; y < config.height && !found; y += 100) {
+            for (double x = 60; x < config.width && !found; x += 100) {
+                if (blocked(x, y, 24)) continue;
+                bool spaced = true;
+                for (const auto &[px, py] : chosen) {
+                    if (std::hypot(x - px, y - py) < 60.0) { spaced = false; break; }
+                }
+                if (spaced) { chosen.emplace_back(x, y); found = true; }
+            }
+        }
+        if (!found) throw std::runtime_error("map has insufficient safe spawn space");
+    }
+    return chosen;
 }
 
 std::vector<Wall> Engine::default_walls() const {
@@ -42,7 +77,7 @@ std::vector<Wall> Engine::default_walls() const {
 
 void Engine::start() {
     if (status == "ended") reset();
-    if (status == "waiting") status = "running";
+    if (status == "preparing") status = "running";
 }
 void Engine::toggle_pause() {
     if (status == "running") status = "paused";

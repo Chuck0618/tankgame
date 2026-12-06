@@ -60,5 +60,28 @@ int main() {
         // JSON type errors are reduced to STAY rather than stopping the engine.
         try { e.step(malformed); } catch (...) { assert(false); }
     }
+    {
+        Engine e(test_config(), {"A", "B", "C", "D"});
+        assert(e.status == "preparing");
+        std::vector<std::pair<double, double>> before;
+        for (const auto &tank : e.tanks) before.emplace_back(tank.x, tank.y);
+        for (size_t i = 0; i < e.tanks.size(); ++i) {
+            for (const auto &wall : e.walls) {
+                const auto &tank = e.tanks[i];
+                assert(!(tank.x + 15 > wall.x && tank.x - 15 < wall.x + wall.w &&
+                         tank.y + 15 > wall.y && tank.y - 15 < wall.y + wall.h));
+            }
+            for (size_t j = i + 1; j < e.tanks.size(); ++j) {
+                assert(std::hypot(e.tanks[i].x - e.tanks[j].x,
+                                  e.tanks[i].y - e.tanks[j].y) >= 90.0);
+            }
+        }
+        e.reset();
+        bool changed = false;
+        for (size_t i = 0; i < e.tanks.size(); ++i) {
+            if (std::hypot(e.tanks[i].x - before[i].first, e.tanks[i].y - before[i].second) > 1) changed = true;
+        }
+        assert(changed);
+    }
     std::cout << "C++ engine tests passed\n";
 }
