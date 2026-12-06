@@ -29,7 +29,7 @@ class ClientCodeTests(unittest.TestCase):
 
     def test_all_preset_files_execute(self):
         paths = sorted(Path('presets').glob('*.py'))
-        self.assertEqual(len(paths), 15)
+        self.assertEqual(len(paths), 16)
         offensive = {'hunter.py', 'brawler.py', 'berserker.py', 'avenger.py'}
         for path in paths:
             with self.subTest(preset=path.name):
@@ -77,10 +77,28 @@ class ClientCodeTests(unittest.TestCase):
                 clear["walls"] = []
                 nearby = state()
                 nearby["me"].update(x=100, y=100, wall_touching=False)
-                nearby["walls"] = [{"x": 115, "y": 0, "w": 20, "h": 600}]
+                nearby["walls"] = [{"x": 60, "y": 120, "w": 20, "h": 20}]
                 normal = run_strategy(clear, {"code": source, "enabled": True, "fire": True})
                 near_wall = run_strategy(nearby, {"code": source, "enabled": True, "fire": True})
                 self.assertEqual(near_wall, normal)
+
+    def test_conservative_budgets_and_spends_late_reserve(self):
+        source = Path('presets/conservative.py').read_text()
+        def scenario(frame, time_left, ammo, walls=None):
+            return {"me": {"id": "T1", "x": 100, "y": 100, "alive": True,
+                           "cooldown_ready": True, "ammo": ammo},
+                    "enemies": [{"id": "T2", "x": 200, "y": 100, "alive": True,
+                                 "distance": 100, "hp": 100}],
+                    "bullets": [], "walls": walls or [], "map_width": 960,
+                    "map_height": 600, "frame_id": frame, "time_left": time_left}
+        strategy = {"code": source, "enabled": True, "fire": True}
+        self.assertTrue(run_strategy(scenario(60, 90, 30), strategy)["fire"])
+        self.assertFalse(run_strategy(scenario(61, 90, 30), strategy)["fire"])
+        self.assertTrue(run_strategy(scenario(1, 5, 4), strategy)["fire"])
+        blocked = run_strategy(scenario(60, 90, 30, [{"x": 140, "y": 50, "w": 20, "h": 100}]), strategy)
+        self.assertFalse(blocked["fire"])
+        self.assertNotEqual(blocked["move"], "STAY")
+        self.assertFalse(run_strategy(scenario(60, 90, 0), strategy)["fire"])
 
     def test_disabled_autopilot_uses_fallback(self):
         source = '''def decide(state):

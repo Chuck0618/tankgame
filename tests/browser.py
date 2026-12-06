@@ -92,7 +92,7 @@ with sync_playwright() as p:
         page.wait_for_function('window.__ARENA_READY__ === true')
         probe = lambda: page.evaluate('window.__arenaProbe()')
         page.wait_for_function("window.__arenaProbe().status==='running'")
-        page.wait_for_function('window.__arenaProbe().presetCount===15')
+        page.wait_for_function('window.__arenaProbe().presetCount===16')
 
         state = probe()
         assert state['tankCount'] == 4 and state['connectedClients'] == 8 and state['activeConnected'] == 4
@@ -105,7 +105,7 @@ with sync_playwright() as p:
         assert page.locator('.player-tab').count() == 8
         assert page.locator('.player-tab.online').count() == 8
         assert page.locator('.player-tab.entered').count() == 4
-        assert page.locator('#strategyPreset option').count() == 15
+        assert page.locator('#strategyPreset option').count() == 16
         assert page.locator('.strategy-node').count() == 0
         assert 'Code is the driver' not in page.locator('body').inner_text()
         assert 'PREPARATION PHASE' not in page.locator('body').inner_text()
@@ -162,7 +162,8 @@ with sync_playwright() as p:
         page.locator('#saveStrategyBtn').click()
         page.wait_for_function("window.__arenaProbe().strategy.preset==='sentinel' && window.__arenaProbe().strategy.code.includes('custom edit')")
 
-        # The first gesture unlocks a continuous synthesized background loop.
+        # Sound defaults on; the first gesture unlocks it when autoplay is blocked.
+        assert probe()['muted'] is False
         page.locator('#muteBtn').click()
         page.wait_for_function('window.__arenaProbe().muted===true')
         assert probe()['musicPlaying'] is False

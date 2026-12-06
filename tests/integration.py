@@ -150,8 +150,9 @@ def main():
             print("Read-only spectator cannot restart a paused match")
 
             strategies = request("/api/strategies")
-            assert len(strategies["players"]) == 8 and len(strategies["presets"]) == 15
-            assert len({preset["code"] for preset in strategies["presets"]}) == 15
+            assert len(strategies["players"]) == 8 and len(strategies["presets"]) == 16
+            assert len({preset["code"] for preset in strategies["presets"]}) == 16
+            assert strategies["players"]["Copilot"]["preset"] == "conservative"
             settings = request("/api/settings", {
                 "ammo_limit": 2, "ammo_infinite": False, "wall_damage_rate": 7.5,
                 "max_hp": 120, "tank_speed": 150, "bullet_speed": 420,

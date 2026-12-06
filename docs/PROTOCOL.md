@@ -129,7 +129,7 @@ Every snapshot is recorded after physical settlement. The viewer fetches `/api/r
 
 ## Python strategies and presets
 
-`GET /api/strategies` returns eight player code configurations and fifteen complete presets:
+`GET /api/strategies` returns eight player code configurations and sixteen complete presets:
 
 ```json
 {
@@ -140,7 +140,7 @@ Every snapshot is recorded after physical settlement. The viewer fetches `/api/r
 }
 ```
 
-Preset IDs are `hunter`, `dodger`, `hit-and-run`, `orbit`, `random`, `sentinel`, `ambusher`, `flanker`, `wallflower`, `brawler`, `sniper`, `evader`, `berserker`, `quartermaster`, and `avenger`. Each preset contains a complete, distinct Python `decide(state)` implementation that can be edited after loading.
+Preset IDs are `hunter`, `dodger`, `hit-and-run`, `orbit`, `random`, `sentinel`, `ambusher`, `flanker`, `wallflower`, `brawler`, `sniper`, `evader`, `berserker`, `quartermaster`, `avenger`, and `conservative`. Each preset contains a complete, distinct Python `decide(state)` implementation that can be edited after loading.
 
 Save a player's strategy with:
 

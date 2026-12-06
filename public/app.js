@@ -705,3 +705,6 @@ loadMatchSettings();
 loadRankings();
 connect();
 requestAnimationFrame(frame);
+// Default is sound on. Start immediately where autoplay is allowed; otherwise
+// the existing first-pointer listener unlocks the same default audio state.
+audio.unlock().catch(() => {});

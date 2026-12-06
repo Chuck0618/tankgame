@@ -13,7 +13,7 @@ The complete manual is **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**. The d
 - Random rectangular walls with enforced non-overlap and safe random spawn positions
 - Optional central fortress with independent HP, inactivity targeting, three-round spreads, and wall-penetrating ammunition; it is terrain, never a player or winner
 - Finite/unlimited ammunition and elapsed-time wall damage with a default near-contact margin of only 2px beyond the collision body; ordinary nearby movement is safe
-- Fifteen complete, editable Python presets with distinct targeting, movement, evasion, range, and ammo policies; defensive styles avoid walls, while Hunter, Brawler, Berserker, and Avenger deliberately ignore wall damage
+- Sixteen complete, editable Python presets with distinct targeting, movement, evasion, range, and ammo policies; defensive styles avoid walls, while Hunter, Brawler, Berserker, and Avenger deliberately ignore wall damage
 - Live player-code editor, preset loading, always-on autopilot/firing, slot-specific reset, and renaming
 - Persistent name-keyed rankings, player-colored win-rate row bands, and a newest-first archive of the latest 30 settlements
 - Settlement overlay with winner, current entrants' career records, recent matches, and restart countdown
@@ -62,7 +62,7 @@ curl -X POST http://127.0.0.1:8000/api/roster \
 
 `GET /api/roster` returns all eight carriers, connection/active states, tank IDs, preset IDs, and automatic-restart metadata.
 
-## Python strategies and fifteen presets
+## Python strategies and sixteen presets
 
 Select any of the eight player tabs, choose a preset, press **Load preset into editor**, edit the complete `decide(state)` source, and press **Save and apply**. Execution occurs only in that player's independent OS process. **Restore slot preset** restores that slot's own default rather than forcing every slot to Hunter.
 
@@ -83,8 +83,9 @@ Select any of the eight player tabs, choose a preset, press **Load preset into e
 | Wounded Berserker | Zigzag while healthy and charge when injured |
 | Ammo Quartermaster | Conserve finite rounds and disengage at low ammo |
 | Kill-leader Avenger | Prioritize the current kill leader |
+| Conservative Quartermaster | Budget shots by remaining time/ammo, reject blocked lanes, and use reserves in the final eight seconds |
 
-The corresponding source files are real modules under `presets/`. Eleven tactical/defensive modules move normally near walls while `me.wall_touching` is false and calculate an escape direction only when that warning becomes true. Hunter, Brawler, Berserker, and Avenger ignore wall-damage warnings, but use exact segment/rectangle tests for ballistic line of sight. When a wall makes the direct shot impossible, they stop firing and select a reachable lateral position that can restore the firing lane; they still do not avoid wall damage itself. The C++ server reads the complete contents for `GET /api/strategies`; no decision-tree interpreter exists.
+The corresponding source files are real modules under `presets/`. Twelve tactical/defensive modules move normally near walls while `me.wall_touching` is false and calculate an escape direction only when that warning becomes true. Hunter, Brawler, Berserker, and Avenger ignore wall-damage warnings, but use exact segment/rectangle tests for ballistic line of sight. When a wall makes the direct shot impossible, they stop firing and select a reachable lateral position that can restore the firing lane; they still do not avoid wall damage itself. The C++ server reads the complete contents for `GET /api/strategies`; no decision-tree interpreter exists.
 
 ## Match rules and audio
 
@@ -92,7 +93,7 @@ The parameter panel configures match duration, tick interval, HP, movement, bull
 
 The fortress is excluded from connected-client counts, living-player elimination, winners, permanent rankings, and settlement-history player lists. If no ordinary player survives, the result is a draw. Wall rectangles are generated with clearance so they cannot overlap.
 
-**Audio on/off** controls effects and background music. A **Background track** selector provides ten compositions with different tempos, scales, melodies, and rhythms (76–128 BPM); Pulse remains the default. Separate **Background volume** and **Effects volume** sliders apply immediately through independent audio gain channels and persist locally. A browser requires an initial pointer gesture before audio starts; no external audio file or service is needed.
+**Audio on/off** controls effects and background music. A **Background track** selector provides ten compositions with different tempos, scales, melodies, and rhythms (76–128 BPM); Pulse remains the default. Separate **Background volume** and **Effects volume** sliders apply immediately through independent audio gain channels and persist locally. Both interfaces default to sound on and attempt playback at page load. Where browser autoplay policy blocks Web Audio, the first pointer interaction retries automatically; no external audio file or service is needed.
 
 ## Rankings and settlement history
 
@@ -158,11 +159,11 @@ The integration suite uses an isolated temporary configuration/data directory. B
 arena/engine.cpp / arena.hpp  Physics, validation, state, and replay
 arena/server.cpp / server.hpp Eight carriers, active roster, timers, HTTP, WebSocket
 arena/stats.cpp / stats.hpp   Permanent rankings and recent settlement archive
-arena/presets.cpp             Fifteen-file preset catalogue
+arena/presets.cpp             Sixteen-file preset catalogue
 clients/mock.py               Reconnecting client and trusted Python executor
 clients/launch.py             Eight independent processes
 config/roster.json            Hosted names and active 2–8 player subset
-presets/                      Fifteen complete Python strategy files
+presets/                      Sixteen complete Python strategy files
 public/                       Control room, continuous audio, spectator page, manual
 tests/                        C++, Python, integration, and browser tests
 docs/                         Protocol and external-model prompts

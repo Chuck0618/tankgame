@@ -1,0 +1,130 @@
+"""Conservative ammo budgeting: preserve useful shots for the late match."""
+import math
+
+
+def _direction(dx, dy):
+    if abs(dx) < 1e-9 and abs(dy) < 1e-9:
+        return "STAY"
+    if abs(dx) > 2.2 * abs(dy):
+        return "E" if dx > 0 else "W"
+    if abs(dy) > 2.2 * abs(dx):
+        return "S" if dy > 0 else "N"
+    return ("S" if dy > 0 else "N") + ("E" if dx > 0 else "W")
+
+
+def _toward(me, point):
+    return _direction(point["x"] - me["x"], point["y"] - me["y"])
+
+
+def _segment_clear(start, target, walls, padding=3):
+    x1, y1 = start["x"], start["y"]
+    dx, dy = target["x"] - x1, target["y"] - y1
+    for wall in walls:
+        wx, wy = wall["x"] - padding, wall["y"] - padding
+        ww, hh = wall["w"] + 2 * padding, wall["h"] + 2 * padding
+        lower, upper = 0.0, 1.0
+        valid = True
+        for p, q in [(-dx, x1 - wx), (dx, wx + ww - x1),
+                     (-dy, y1 - wy), (dy, wy + hh - y1)]:
+            if abs(p) < 1e-12:
+                if q < 0:
+                    valid = False; break
+                continue
+            ratio = q / p
+            if p < 0:
+                if ratio > upper: valid = False; break
+                lower = max(lower, ratio)
+            else:
+                if ratio < lower: valid = False; break
+                upper = min(upper, ratio)
+        if valid and lower <= upper:
+            return False
+    return True
+
+
+def _clear_shot(state, target):
+    me = state["me"]
+    dx, dy = target["x"] - me["x"], target["y"] - me["y"]
+    distance = math.hypot(dx, dy)
+    if distance < 1:
+        return False
+    muzzle = {"x": me["x"] + dx / distance * 22,
+              "y": me["y"] + dy / distance * 22}
+    return _segment_clear(muzzle, target, state.get("walls", []))
+
+
+def _wall_escape(state):
+    me = state["me"]
+    if not me.get("wall_touching"):
+        return None
+    rx = ry = 0.0
+    for wall in state.get("walls", []):
+        cx = min(max(me["x"], wall["x"]), wall["x"] + wall["w"])
+        cy = min(max(me["y"], wall["y"]), wall["y"] + wall["h"])
+        dx, dy = me["x"] - cx, me["y"] - cy
+        distance = math.hypot(dx, dy)
+        if distance > 1e-9:
+            rx += 3 * dx / distance; ry += 3 * dy / distance
+    if abs(rx) + abs(ry) < 1e-9:
+        rx = state.get("map_width", 960) / 2 - me["x"]
+        ry = state.get("map_height", 600) / 2 - me["y"]
+    return _direction(rx, ry)
+
+
+def _reposition(state, target):
+    me = state["me"]
+    dx, dy = target["x"] - me["x"], target["y"] - me["y"]
+    distance = max(1, math.hypot(dx, dy))
+    preferred = 1 if (state.get("frame_id", 0) // 100) % 2 == 0 else -1
+    width, height = state.get("map_width", 960), state.get("map_height", 600)
+    best, best_score = None, None
+    for sign in (preferred, -preferred):
+        point = {"x": me["x"] - dy / distance * 80 * sign + dx / distance * 20,
+                 "y": me["y"] + dx / distance * 80 * sign + dy / distance * 20}
+        if not 35 <= point["x"] <= width - 35 or not 35 <= point["y"] <= height - 35:
+            continue
+        score = (int(_segment_clear(me, point, state.get("walls", []), 18)),
+                 int(_segment_clear(point, target, state.get("walls", []))))
+        if best_score is None or score > best_score:
+            best, best_score = point, score
+    return best or target
+
+
+def _fire_interval(state):
+    me = state["me"]
+    ammo = me.get("ammo")
+    if me.get("ammo_infinite") or ammo is None:
+        return 1
+    if ammo <= 0:
+        return None
+    time_left = max(0.0, state.get("time_left", 90))
+    if time_left <= 8:
+        return 1  # Reserved rounds become useful instead of expiring unused.
+    # Approximate 20 TPS; the ratio continually adapts after every actual shot.
+    return max(2, math.ceil(20 * time_left / ammo))
+
+
+def decide(state):
+    me = state.get("me", {})
+    enemies = [e for e in state.get("enemies", []) if e.get("alive") and not e.get("fortress")]
+    if not me.get("alive") or not enemies:
+        return {"move": "STAY", "fire": False, "target_id": None}
+    target = min(enemies, key=lambda e: e.get("distance", float("inf")))
+    distance = target.get("distance", 9999)
+    clear = _clear_shot(state, target)
+    interval = _fire_interval(state)
+    late = state.get("time_left", 90) <= 20
+    useful_range = 460 if late else 360
+    scheduled = interval is not None and state.get("frame_id", 0) % interval == 0
+    fire = bool(me.get("cooldown_ready")) and clear and scheduled and distance <= useful_range
+
+    if not clear:
+        move = _toward(me, _reposition(state, target))
+    elif distance < 180:
+        move = _direction(me["x"] - target["x"], me["y"] - target["y"])
+    elif distance > useful_range:
+        move = _toward(me, target)
+    else:
+        move = _direction(-(target["y"] - me["y"]), target["x"] - me["x"])
+    move = _wall_escape(state) or move
+    return {"move": move, "fire": fire, "target_id": target["id"]}

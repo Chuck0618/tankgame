@@ -217,3 +217,5 @@ window.__arenaProbe = () => ({ready: Boolean(window.__ARENA_READY__), status: la
   settlementVisible: Boolean(latest?.status === 'ended' && !$('spectatorSettlement').hidden)});
 function frame(now) { renderer.draw(now); requestAnimationFrame(frame); }
 populateMusicOptions(); updateAudio(); loadRankings(); connect(); requestAnimationFrame(frame);
+// Spectators also default to sound on, with a gesture fallback when required.
+audio.unlock().catch(() => {});

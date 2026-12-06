@@ -22,6 +22,7 @@ const PresetInfo INFO[] = {
     {"berserker", "Wounded Berserker", "Zigzag or charge by HP, but relocate when a wall blocks the shot."},
     {"quartermaster", "Ammo Quartermaster", "Conserve finite rounds, fire only at useful range, and disengage at low ammo."},
     {"avenger", "Kill-leader Avenger", "Hunt the kill leader; leave a blocked dueling position instead of wasting shots."},
+    {"conservative", "Conservative Quartermaster", "Budget shots by time and ammo, reject blocked lanes, and spend reserves in the final eight seconds."},
 };
 
 std::string read_preset(const std::string &id) {

@@ -78,7 +78,7 @@ ArenaServer::ArenaServer(Engine engine_, std::string public_root_, bool auto_sta
 json ArenaServer::default_strategy(const std::string &name) const {
     static const std::vector<std::string> slot_presets = {
         "hunter", "dodger", "hit-and-run", "orbit",
-        "random", "sentinel", "ambusher", "flanker",
+        "random", "sentinel", "ambusher", "conservative",
     };
     auto position = std::find(roster_names.begin(), roster_names.end(), name);
     const size_t index = position == roster_names.end() ? 0 :

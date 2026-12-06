@@ -101,7 +101,10 @@ export class ArenaAudio {
       this.effectsBus.gain.value = this.effectsVolume;
       this.effectsBus.connect(this.master);
     }
-    if (this.context.state === 'suspended') await this.context.resume();
+    if (this.context.state === 'suspended') {
+      try { await this.context.resume(); }
+      catch { return; }  // Browser autoplay policy; the first pointer interaction retries.
+    }
     this.syncMusic();
   }
 
