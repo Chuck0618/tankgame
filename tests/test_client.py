@@ -37,6 +37,24 @@ class ClientCodeTests(unittest.TestCase):
                 result = run_strategy(state(), {"code": source, "enabled": True, "fire": True})
                 self.assertIn(result.get("move"), {"N", "NE", "E", "SE", "S", "SW", "W", "NW", "STAY"})
                 self.assertEqual(result.get("target_id"), "T2")
+                with_fortress = state()
+                with_fortress["enemies"] = [
+                    {"id": "FORT", "x": 130, "y": 100, "alive": True,
+                     "distance": 30, "fortress": True, "kills": 99, "hp": 10000},
+                    {"id": "T2", "x": 400, "y": 100, "alive": True,
+                     "distance": 300, "fortress": False, "kills": 0, "hp": 100},
+                ]
+                targeted = run_strategy(with_fortress, {"code": source, "enabled": True, "fire": True})
+                self.assertEqual(targeted["target_id"], "T2")
+                only_fortress = state()
+                only_fortress["enemies"] = [with_fortress["enemies"][0]]
+                safe = run_strategy(only_fortress, {"code": source, "enabled": True, "fire": True})
+                self.assertEqual(safe, {"move": "STAY", "fire": False, "target_id": None})
+                incoming = state()
+                incoming["bullets"] = [{"id": 1, "x": 50, "y": 100, "vx": 200,
+                                        "vy": 0, "owner_id": "FORT", "ignore_walls": True}]
+                dodged = run_strategy(incoming, {"code": source, "enabled": True, "fire": True})
+                self.assertEqual(dodged["move"], "S")  # Perpendicular escape from the eastbound round.
                 empty = state(); empty["enemies"] = []
                 safe = run_strategy(empty, {"code": source, "enabled": True, "fire": True})
                 self.assertEqual(safe, {"move": "STAY", "fire": False, "target_id": None})

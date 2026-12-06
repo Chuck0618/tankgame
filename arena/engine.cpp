@@ -246,8 +246,9 @@ void Engine::move_tank(Tank &tank, const std::string &direction) {
 void Engine::spawn_bullet(Tank &tank, double angle, bool ignore_walls) {
     const double vx = std::cos(angle) * config.bullet_speed;
     const double vy = std::sin(angle) * config.bullet_speed;
-    bullets.push_back({++bullet_sequence, tank.x + std::cos(angle) * 22,
-                       tank.y + std::sin(angle) * 22, vx, vy, tank.id, ignore_walls});
+    const double muzzle = tank.fortress ? 34.0 : 22.0;
+    bullets.push_back({++bullet_sequence, tank.x + std::cos(angle) * muzzle,
+                       tank.y + std::sin(angle) * muzzle, vx, vy, tank.id, ignore_walls});
 }
 
 void Engine::fire(Tank &tank, Tank &target) {
@@ -322,7 +323,8 @@ bool Engine::bullet_hit(Bullet &bullet) {
     }
     for (auto &tank : tanks) {
         if (!tank.alive || tank.id == bullet.owner_id) continue;
-        if (std::abs(bullet.x - tank.x) <= 18 && std::abs(bullet.y - tank.y) <= 18) {
+        const int hitbox = tank.fortress ? 27 : 18;
+        if (std::abs(bullet.x - tank.x) <= hitbox && std::abs(bullet.y - tank.y) <= hitbox) {
             tank.hp = std::max(0, tank.hp - config.bullet_damage);
             events.push_back({{"type", "HIT"}, {"source", bullet.owner_id}, {"target", tank.id}, {"hp", tank.hp}});
             if (tank.hp == 0) {
@@ -358,7 +360,8 @@ void Engine::collide_tanks() {
         for (size_t j = i + 1; j < alive.size(); ++j) {
             auto &first = *alive[i]; auto &second = *alive[j];
             if (!first.alive || !second.alive) continue;
-            if (std::abs(first.x - second.x) < 30 && std::abs(first.y - second.y) < 30) {
+            const double collision_range = (first.fortress || second.fortress) ? 40 : 30;
+            if (std::abs(first.x - second.x) < collision_range && std::abs(first.y - second.y) < collision_range) {
                 if (first.fortress || second.fortress) {
                     Tank &player = first.fortress ? second : first;
                     player.alive = false; ++player.deaths;

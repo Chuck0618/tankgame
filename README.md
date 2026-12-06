@@ -11,7 +11,7 @@ The complete manual is **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**. The d
 - No preparation phase: automatic start when every selected entrant is online
 - Ten-second settlement countdown followed by an automatic fresh match on a new map
 - Random rectangular walls with enforced non-overlap and safe random spawn positions
-- Optional central fortress with independent HP, inactivity targeting, smooth continuous turret rotation, alignment-gated three-round spreads, configurable turn rate, and wall-penetrating ammunition; it is terrain, never a player or winner
+- Optional enlarged central fortress with a larger hitbox, three visible spread barrels, independent HP, inactivity targeting, smooth turret rotation, alignment-gated three-round spreads, and wall-penetrating ammunition; all default strategies decline to target it
 - Finite/unlimited ammunition and elapsed-time wall damage with a default near-contact margin of only 2px beyond the collision body; ordinary nearby movement is safe
 - Sixteen complete, editable Python presets with distinct targeting, movement, evasion, range, and ammo policies; defensive styles avoid walls, while Hunter, Brawler, Berserker, and Avenger deliberately ignore wall damage
 - Live player-code editor, preset loading, always-on autopilot/firing, slot-specific reset, and renaming
@@ -85,7 +85,7 @@ Select any of the eight player tabs, choose a preset, press **Load preset into e
 | Kill-leader Avenger | Prioritize the current kill leader |
 | Conservative Quartermaster | Budget shots by remaining time/ammo, reject blocked lanes, and use reserves in the final eight seconds |
 
-The corresponding source files are real modules under `presets/`. Twelve tactical/defensive modules move normally near walls while `me.wall_touching` is false and calculate an escape direction only when that warning becomes true. Hunter, Brawler, Berserker, and Avenger ignore wall-damage warnings, but use exact segment/rectangle tests for ballistic line of sight. When a wall makes the direct shot impossible, they stop firing and select a reachable lateral position that can restore the firing lane; they still do not avoid wall damage itself. The C++ server reads the complete contents for `GET /api/strategies`; no decision-tree interpreter exists.
+All sixteen presets exclude `fortress=true` from target selection, even when the fortress is closer, has more HP, or has more kills. Every preset also computes closest approach for `owner_id=FORT` bullets and overrides only its movement direction for a perpendicular dodge; legal firing at ordinary players can continue. The corresponding source files are real modules under `presets/`. Twelve tactical/defensive modules move normally near walls while `me.wall_touching` is false and calculate an escape direction only when that warning becomes true. Hunter, Brawler, Berserker, and Avenger ignore wall-damage warnings, but use exact segment/rectangle tests for ballistic line of sight. When a wall makes the direct shot impossible, they stop firing and select a reachable lateral position that can restore the firing lane; they still do not avoid wall damage itself. The C++ server reads the complete contents for `GET /api/strategies`; no decision-tree interpreter exists.
 
 ## Match rules and audio
 

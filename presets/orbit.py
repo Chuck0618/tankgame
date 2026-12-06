@@ -1,7 +1,7 @@
 import math
 
 def living_enemies(state):
-    return [e for e in state.get("enemies", []) if e.get("alive")]
+    return [e for e in state.get("enemies", []) if e.get("alive") and not e.get("fortress")]
 
 def nearest(state):
     enemies = living_enemies(state)
@@ -41,7 +41,7 @@ def dodge(state):
             return toward(me, {"x": me["x"] - vy, "y": me["y"] + vx})
     return None
 
-def decide(state):
+def _combat_decide(state):
     me = state.get("me", {})
     target = nearest(state)
     if not me.get("alive") or target is None:
@@ -101,3 +101,46 @@ def wall_escape(state):
         rx, ry = width / 2 - x, height / 2 - y
     direction = wall_direction(rx, ry)
     return None if direction == "STAY" else direction
+
+# Every default player dodges fortress rounds, including offensive archetypes.
+# Only movement is overridden; a legal shot at an ordinary player may continue.
+def fortress_direction(dx, dy):
+    if abs(dx) > 2.2 * abs(dy):
+        return "E" if dx > 0 else "W"
+    if abs(dy) > 2.2 * abs(dx):
+        return "S" if dy > 0 else "N"
+    return ("S" if dy > 0 else "N") + ("E" if dx > 0 else "W")
+
+
+def fortress_dodge(state):
+    me = state.get("me", {})
+    if not me.get("alive"):
+        return None
+    best = None
+    for bullet in state.get("bullets", []):
+        if bullet.get("owner_id") != "FORT":
+            continue
+        vx, vy = bullet.get("vx", 0), bullet.get("vy", 0)
+        speed2 = vx * vx + vy * vy
+        if speed2 <= 0:
+            continue
+        rx, ry = me["x"] - bullet["x"], me["y"] - bullet["y"]
+        t = (rx * vx + ry * vy) / speed2
+        if not 0 <= t <= .9:
+            continue
+        cx, cy = bullet["x"] + vx * t, bullet["y"] + vy * t
+        miss = math.hypot(me["x"] - cx, me["y"] - cy)
+        if miss < 80 and (best is None or t < best[0]):
+            best = (t, -vy, vx)
+    if best is None:
+        return None
+    return fortress_direction(best[1], best[2])
+
+
+def decide(state):
+    action = _combat_decide(state)
+    dodge = fortress_dodge(state)
+    if dodge:
+        action = dict(action)
+        action["move"] = dodge
+    return action

@@ -209,6 +209,17 @@ int main() {
         assert(std::find_if(e.bullets.begin(), e.bullets.end(), [](const Bullet &b) { return b.id == 3; }) == e.bullets.end());
     }
     {
+        GameConfig cfg = test_config(); cfg.fortress_enabled = true; cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B"}); e.status = "running";
+        e.tanks[0].x = 100; e.tanks[0].y = 100; e.tanks[1].x = 800; e.tanks[1].y = 500;
+        auto *fort = e.by_id("FORT"); fort->cooldown = 999;
+        // 23px from center misses the old 18px box but hits the larger fortress.
+        e.bullets = {{99, 503, 300, 0, 0, "T1", false}};
+        e.step({});
+        assert(fort->hp == cfg.fortress_hp - cfg.bullet_damage);
+        assert(std::find_if(e.bullets.begin(), e.bullets.end(), [](const Bullet &b) { return b.id == 99; }) == e.bullets.end());
+    }
+    {
         GameConfig cfg = test_config(); cfg.fortress_enabled = true;
         Engine e(cfg, {"A", "B", "C", "D", "E", "F", "G", "H"});
         for (int round = 0; round < 25; ++round) {

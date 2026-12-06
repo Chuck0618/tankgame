@@ -146,7 +146,7 @@ export class ArenaRenderer {
   drawTank(tank, index, alpha) {
     const ctx = this.ctx;
     const point = this.position(tank, alpha);
-    const color = COLORS[index % COLORS.length];
+    const color = tank.fortress ? '#ffd166' : COLORS[index % COLORS.length];
     ctx.save(); ctx.translate(point.x, point.y);
     if (!tank.alive) {
       ctx.globalAlpha = .48; ctx.strokeStyle = '#70808a'; ctx.lineWidth = 4;
@@ -157,21 +157,37 @@ export class ArenaRenderer {
     // Exact authoritative aim; the legacy eight-way angle remains only a fallback
     // for old replay files recorded before turret_angle was introduced.
     ctx.rotate(this.aimAngle(tank, alpha));
+    if (tank.fortress) ctx.scale(1.4, 1.4);
     ctx.fillStyle = '#081116'; ctx.fillRect(-18, -15, 36, 8); ctx.fillRect(-18, 7, 36, 8);
     ctx.fillStyle = color; ctx.fillRect(-15, -14, 29, 28);
     ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(-12, -11, 23, 5);
     ctx.fillStyle = '#14232b'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(25, 0); ctx.stroke();
+    ctx.strokeStyle = color;
+    if (tank.fortress) {
+      // Three visible barrels match the three authoritative spread angles.
+      for (const spread of [-.13, 0, .13]) {
+        ctx.save(); ctx.rotate(spread);
+        ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(27, 0); ctx.stroke();
+        ctx.fillStyle = '#ffe0a3'; ctx.beginPath(); ctx.arc(27, 0, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    } else {
+      ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(25, 0); ctx.stroke();
+    }
     ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
+    const labelWidth = tank.fortress ? 112 : 78;
+    const labelY = point.y - (tank.fortress ? 49 : 34);
     ctx.textAlign = 'center'; ctx.font = '600 11px "Open Sans", sans-serif';
-    ctx.fillStyle = '#071217'; ctx.fillRect(point.x - 39, point.y - 34, 78, 17);
-    ctx.fillStyle = color; ctx.fillText(tank.name, point.x, point.y - 22);
+    ctx.fillStyle = '#071217'; ctx.fillRect(point.x - labelWidth / 2, labelY, labelWidth, 17);
+    ctx.fillStyle = color; ctx.fillText(tank.name, point.x, labelY + 12);
     if (tank.wall_touching) {
       ctx.strokeStyle = '#ff6e5f'; ctx.lineWidth = 2;
       ctx.strokeRect(point.x - 23, point.y - 20, 46, 42);
     }
-    ctx.fillStyle = '#14262d'; ctx.fillRect(point.x - 22, point.y + 24, 44, 5);
-    ctx.fillStyle = tank.hp > 30 ? color : '#ff5f56'; ctx.fillRect(point.x - 22, point.y + 24, 44 * tank.hp / tank.max_hp, 5);
+    const barWidth = tank.fortress ? 64 : 44;
+    const barY = point.y + (tank.fortress ? 35 : 24);
+    ctx.fillStyle = '#14262d'; ctx.fillRect(point.x - barWidth / 2, barY, barWidth, 5);
+    ctx.fillStyle = tank.hp > 30 ? color : '#ff5f56'; ctx.fillRect(point.x - barWidth / 2, barY, barWidth * tank.hp / tank.max_hp, 5);
   }
 }
