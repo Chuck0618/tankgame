@@ -14,7 +14,7 @@ struct GameConfig {
     double bullet_cooldown = 0.55;
     int bullet_damage = 25, max_hp = 100, ammo_limit = 30;
     bool ammo_infinite = false;
-    double wall_damage_rate = 5.0;
+    double wall_damage_rate = 5.0, wall_damage_range = 20.0;
 };
 
 struct Wall { double x, y, w, h; };

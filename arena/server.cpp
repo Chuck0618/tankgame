@@ -62,6 +62,7 @@ static json normalize_strategy(const json &input, const json &base, std::string 
 ArenaServer::ArenaServer(Engine engine_, std::string public_root_, bool auto_start_)
     : engine(std::move(engine_)), timer(io), public_root(std::move(public_root_)),
       auto_start(auto_start_) {
+    load_roster();
     load_strategies();
     load_match_settings();
 }
@@ -129,6 +130,7 @@ json ArenaServer::match_settings() const {
         {"bullet_speed", engine.config.bullet_speed}, {"bullet_cooldown", engine.config.bullet_cooldown},
         {"bullet_damage", engine.config.bullet_damage}, {"ammo_limit", engine.config.ammo_limit},
         {"ammo_infinite", engine.config.ammo_infinite}, {"wall_damage_rate", engine.config.wall_damage_rate},
+        {"wall_damage_range", engine.config.wall_damage_range},
     };
 }
 
@@ -165,7 +167,8 @@ bool ArenaServer::update_match_settings(const json &body, std::string &error) {
         !number("bullet_cooldown", 0, 10, next.bullet_cooldown) ||
         !integer("bullet_damage", 1, 100, next.bullet_damage) ||
         !integer("ammo_limit", 0, 999, next.ammo_limit) ||
-        !number("wall_damage_rate", 0, 100, next.wall_damage_rate)) return false;
+        !number("wall_damage_rate", 0, 100, next.wall_damage_rate) ||
+        !number("wall_damage_range", 0, 150, next.wall_damage_range)) return false;
     if (body.contains("ammo_infinite")) {
         if (!body["ammo_infinite"].is_boolean()) { error = "ammo_infinite must be boolean"; return false; }
         next.ammo_infinite = body["ammo_infinite"];
@@ -177,6 +180,60 @@ bool ArenaServer::update_match_settings(const json &body, std::string &error) {
         tank.ammo = next.ammo_infinite ? -1 : next.ammo_limit;
     }
     write_atomic("config/match.json", match_settings().dump(2) + "\n");
+    return true;
+}
+
+void ArenaServer::load_roster() {
+    auto stored = read_json_file("config/roster.json");
+    if (!stored.is_object() || !stored.contains("names") || !stored["names"].is_array()) return;
+    std::vector<std::string> names;
+    for (const auto &entry : stored["names"]) {
+        if (!entry.is_string()) return;
+        std::string name = entry.get<std::string>();
+        if (name.empty() || name.size() > 40) return;
+        names.push_back(std::move(name));
+    }
+    if (names.size() != engine.names.size()) return;
+    if (std::set<std::string>(names.begin(), names.end()).size() != names.size()) return;
+    engine.names = names;
+    for (size_t i = 0; i < names.size(); ++i) engine.tanks[i].name = names[i];
+}
+
+void ArenaServer::save_roster() const {
+    write_atomic("config/roster.json", json({{"names", engine.names}}).dump(2) + "\n");
+}
+
+bool ArenaServer::rename_player(const json &body, std::string &error) {
+    if (!body.is_object() || !body.contains("player") || !body["player"].is_string() ||
+        !body.contains("name") || !body["name"].is_string()) {
+        error = "player and name are required"; return false;
+    }
+    const std::string old_name = body["player"];
+    std::string new_name = body["name"];
+    const auto first = new_name.find_first_not_of(" \t\n");
+    const auto last = new_name.find_last_not_of(" \t\n");
+    new_name = first == std::string::npos ? "" : new_name.substr(first, last - first + 1);
+    if (new_name.empty() || new_name.size() > 40) { error = "Name must contain 1–40 characters"; return false; }
+    if (old_name == new_name) return true;
+    auto position = std::find(engine.names.begin(), engine.names.end(), old_name);
+    if (position == engine.names.end()) { error = "Unknown player"; return false; }
+    if (std::find(engine.names.begin(), engine.names.end(), new_name) != engine.names.end()) {
+        error = "That name is already in use"; return false;
+    }
+    if (!rankings.rename_player(old_name, new_name, error)) return false;
+    const size_t index = std::distance(engine.names.begin(), position);
+    json strategy = strategies[old_name];
+    strategies.erase(old_name); strategies[new_name] = std::move(strategy);
+    *position = new_name; engine.tanks[index].name = new_name;
+    auto ai = ai_handles.find(old_name);
+    if (ai != ai_handles.end()) {
+        auto handle = ai->second; ai_handles.erase(ai); ai_handles[new_name] = handle;
+        for (auto &entry : peers) if (entry.second.name == old_name) entry.second.name = new_name;
+        send_json(handle, {{"type", "WELCOME"}, {"protocol", "tank-arena-v1"},
+                           {"tank_id", engine.tanks[index].id}, {"ai_name", new_name},
+                           {"strategy", strategies[new_name]}});
+    }
+    save_roster(); save_strategies(); send_strategy(new_name);
     return true;
 }
 
@@ -324,6 +381,24 @@ void ArenaServer::on_http(handle handle) {
         connection->append_header("Content-Type", "application/json; charset=utf-8");
         connection->set_body(read_text("replays/latest.json")); return;
     }
+    if (path == "/api/rankings") {
+        connection->append_header("Content-Type", "application/json; charset=utf-8");
+        connection->set_body(rankings.payload().dump()); return;
+    }
+    if (path == "/api/players/rename") {
+        if (method != "POST") {
+            connection->set_status(websocketpp::http::status_code::method_not_allowed);
+            connection->set_body("method not allowed\n"); return;
+        }
+        std::string error;
+        auto body = json::parse(connection->get_request_body(), nullptr, false);
+        bool ok = rename_player(body, error);
+        connection->set_status(ok ? websocketpp::http::status_code::ok : websocketpp::http::status_code::bad_request);
+        json response = strategy_payload(); response["ok"] = ok;
+        if (!ok) response["error"] = error;
+        connection->append_header("Content-Type", "application/json; charset=utf-8");
+        connection->set_body(response.dump()); return;
+    }
     if (path == "/api/settings") {
         if (method == "POST") {
             std::string error;
@@ -378,6 +453,7 @@ void ArenaServer::save_replay() {
     const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
     write_atomic("replays/replay-" + std::to_string(stamp) + ".json", engine.replay().dump());
     write_atomic("replays/latest.json", engine.replay().dump());
+    rankings.record_match(engine);
     replay_saved = true;
 }
 

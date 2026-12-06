@@ -1,5 +1,6 @@
 #pragma once
 #include "arena.hpp"
+#include "stats.hpp"
 #include <asio.hpp>
 #include <websocketpp/config/asio_no_tls.hpp>
 #include <websocketpp/server.hpp>
@@ -29,6 +30,7 @@ private:
     std::unordered_map<std::string, handle> ai_handles;
     std::unordered_map<int, std::unordered_map<std::string, json>> inbox;
     json strategies;
+    PersistentStats rankings;
     bool replay_saved = false;
 
     void schedule_tick();
@@ -51,5 +53,8 @@ private:
     json match_settings() const;
     void load_match_settings();
     bool update_match_settings(const json &body, std::string &error);
+    void load_roster();
+    void save_roster() const;
+    bool rename_player(const json &body, std::string &error);
 };
 }

@@ -108,5 +108,13 @@ int main() {
         for (int i = 0; i < 10; ++i) e.step(action(e, a));
         assert(a.wall_touching && a.hp == 95);
     }
+    {
+        GameConfig cfg = test_config(100); cfg.wall_damage_rate = 5; cfg.wall_damage_range = 20;
+        Engine e(cfg, {"A", "B"}); e.status = "running";
+        auto &a = e.tanks[0]; a.x = 75; a.y = 100; e.walls = {{100, 0, 20, 600}};
+        double x = a.x;
+        for (int i = 0; i < 10; ++i) e.step(action(e, a));
+        assert(a.hp == 95 && a.x == x);  // Near and stationary still takes damage.
+    }
     std::cout << "C++ engine tests passed\n";
 }

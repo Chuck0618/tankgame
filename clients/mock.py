@@ -81,6 +81,7 @@ async def run_client(server: str, name: str, function: Callable, custom: bool) -
                         data = message.json()
                         if data.get("type") == "WELCOME":
                             tank_id = data["tank_id"]
+                            name = data.get("ai_name", name)
                             strategy_config = data.get("strategy", strategy_config)
                             print(f"{name} connected as {tank_id}", flush=True)
                             delay = 0.5

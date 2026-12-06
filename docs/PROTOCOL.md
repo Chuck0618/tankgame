@@ -177,7 +177,7 @@ Each tank snapshot additionally contains:
 Finite ammunition decrements after each accepted shot. Firing is rejected at zero. `GET /api/settings` reads the live rules, and an HTTP POST updates them without resetting scores:
 
 ```json
-{"ammo_limit":30,"ammo_infinite":false,"wall_damage_rate":5}
+{"ammo_limit":30,"ammo_infinite":false,"wall_damage_rate":5,"wall_damage_range":20}
 ```
 
 `ammo_limit` is an integer from 0 to 999. `ammo_infinite` is boolean. `wall_damage_rate` is numeric from 0 to 100 HP per second. Settings are validated and persisted atomically to `config/match.json`. Wall damage accumulates by elapsed time rather than by frame count. A tank destroyed by wall contact emits `DESTROY` with `source: null` and no kill is credited.
@@ -191,3 +191,39 @@ Additional event type:
 ## Read-only spectator channel
 
 `GET /spectator` serves the audience page. It uses `/ws/spectator`, which receives the same `GAME_SNAPSHOT` objects as the control viewer but contains no buttons or strategy panels. The server marks this role read-only and ignores every `CONTROL` message received on it. This is both a UI restriction and a server-side restriction.
+
+## Wall proximity range
+
+`wall_damage_range` is a numeric distance from 0 to 150. It extends the wall-contact test to a proximity radius. A stationary tank within that range of a wall or map boundary takes `wall_damage_rate` HP per second. It does not need to move into the wall.
+
+## Rename a player
+
+`POST /api/players/rename` accepts:
+
+```json
+{"player":"GPT","name":"GPT Prime"}
+```
+
+Names are trimmed and limited to 40 characters. The tank ID and current WebSocket connection remain unchanged. The server updates the current client name, roster file, and strategy key, then sends a fresh `WELCOME` with the new name so future reconnects use it. Existing permanent ranking history is transferred to the new name. A name already used by another current player, or by different permanent ranking history, is rejected rather than merged.
+
+## Permanent rankings
+
+`GET /api/rankings` returns:
+
+```json
+{
+  "permanent": true,
+  "identity": "name",
+  "players": [{
+    "name": "GPT",
+    "matches": 4,
+    "wins": 3,
+    "losses": 1,
+    "win_rate": 0.75,
+    "kills": 7,
+    "deaths": 2
+  }]
+}
+```
+
+Entries are sorted by win rate, wins, kills, and name. Each settled match updates every current player's record exactly once. Records are keyed by player name and stored in `data/stats.json`, outside the public mount. Client restarts, reconnects, and tank IDs do not reset them.

@@ -238,7 +238,7 @@ void Engine::collide_tanks() {
 }
 
 bool Engine::touching_wall(const Tank &tank) const {
-    const double half = 15, margin = 0.65;
+    const double half = 15, margin = config.wall_damage_range;
     if (tank.x - half <= margin || tank.y - half <= margin ||
         tank.x + half >= config.width - margin || tank.y + half >= config.height - margin) return true;
     for (const auto &wall : walls) {
@@ -333,7 +333,8 @@ json Engine::replay() const {
                 {"bullet_speed", config.bullet_speed}, {"bullet_cooldown", config.bullet_cooldown},
                 {"bullet_damage", config.bullet_damage}, {"max_hp", config.max_hp},
                 {"ammo_limit", config.ammo_limit}, {"ammo_infinite", config.ammo_infinite},
-                {"wall_damage_rate", config.wall_damage_rate}};
+                {"wall_damage_rate", config.wall_damage_rate},
+                {"wall_damage_range", config.wall_damage_range}};
     return {{"format", "tank-arena-replay-v1"}, {"config", std::move(cfg)},
             {"names", names}, {"result", match_result}, {"snapshots", snapshots}};
 }

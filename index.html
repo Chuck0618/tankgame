@@ -80,6 +80,8 @@
           <label><input id="strategyFire" type="checkbox"> Allow firing</label>
           <label>Preset <select id="strategyPreset" aria-label="Python strategy preset"></select></label>
           <button class="button" id="loadPresetBtn" type="button">Load preset into editor</button>
+          <label>Player name <input id="playerNameInput" type="text" maxlength="40" autocomplete="off" aria-label="New player name"></label>
+          <button class="button" id="renamePlayerBtn" type="button">Rename player</button>
         </div>
         <div class="strategy-code-wrap" id="strategyCodeWrap"><label for="strategyCode">Python strategy · this code is the player's main decision logic</label><textarea id="strategyCode" spellcheck="false" aria-label="Python strategy code"></textarea><p>Run trusted code only. Execution occurs in the selected player's independent client process.</p></div>
         <div class="strategy-actions"><button class="button primary" id="saveStrategyBtn" type="button">Save and apply</button><button class="button" id="resetStrategyBtn" type="button">Restore Hunter preset</button><span id="strategyStatus" role="status">Loading strategy data…</span></div>
@@ -98,9 +100,16 @@
         <label>Bullet damage<input id="bulletDamage" type="number" min="1" max="100" step="1" value="25"></label>
         <label>Bullets per tank<input id="ammoLimit" type="number" min="0" max="999" step="1" value="30"></label>
         <label>Wall damage / second<input id="wallDamageRate" type="number" min="0" max="100" step="0.5" value="5"></label>
+        <label>Wall damage range<input id="wallDamageRange" type="number" min="0" max="150" step="1" value="20"></label>
         <label class="infinite-label"><input id="ammoInfinite" type="checkbox"> Unlimited ammo</label>
       </div>
       <div class="match-settings-actions"><button class="button primary" id="saveSettingsBtn" type="button">Apply parameters</button><button class="button" id="resetSettingsBtn" type="button">Reset parameters</button><span id="settingsStatus" role="status"></span></div>
+    </section>
+
+    <section class="rankings-panel" aria-label="Permanent player rankings">
+      <div class="section-heading"><div><span class="eyebrow">PERMANENT RECORDS</span><h2>Multi-match rankings</h2></div><span>IDENTITY: PLAYER NAME</span></div>
+      <div class="rankings-table"><table><thead><tr><th>Rank</th><th>Player</th><th>Matches</th><th>Win rate</th><th>Wins</th><th>Losses</th><th>Kills</th><th>Deaths</th></tr></thead><tbody id="rankingsBody"></tbody></table></div>
+      <p class="rankings-note">Stored permanently by player name, not by a client process or tank ID. Renaming transfers the existing record.</p>
     </section>
 
     <footer class="footer"><span>PYTHON AUTHORITY · WEBSOCKET JSON · CANVAS VIEWER</span><span>AI code runs in separate OS processes.</span></footer>

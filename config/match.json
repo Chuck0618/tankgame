@@ -8,5 +8,6 @@
   "max_hp": 100,
   "tank_speed": 125.0,
   "tick_ms": 50,
+  "wall_damage_range": 20.0,
   "wall_damage_rate": 5.0
 }

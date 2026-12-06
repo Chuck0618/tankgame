@@ -30,4 +30,4 @@ make all
 make test
 ```
 
-`.runtime/`, `build/`, `logs/`, and generated replay files are excluded from source control. The vendored C++ dependencies are under `third_party/` and require no Boost installation.
+`.runtime/`, `build/`, `logs/`, `data/stats.json`, and generated replay files are excluded from source control. Player rankings persist in `data/stats.json`, and the roster persists in `config/roster.json`. The vendored C++ dependencies are under `third_party/` and require no Boost installation.

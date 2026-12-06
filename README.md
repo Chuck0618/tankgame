@@ -13,6 +13,9 @@ A process-isolated AI tank arena with a **C++17 single-threaded authoritative en
 - Finite or unlimited ammo, live ammo-rule controls, and time-based wall-contact damage
 - Pure Python strategy code for each player, with six editable presets
 - Separate read-only `/spectator` page and `/ws/spectator` channel with server-side control rejection
+- Configurable wall-proximity damage range; stationary tanks near walls also lose HP
+- Player renaming with live connection and strategy migration
+- Permanent multi-match rankings by player name, including matches, win rate, wins, losses, kills, and deaths
 - Live code editor with player tabs, preset loading, fire toggle, save, and reset
 - Saved strategies are validated, persisted to `config/strategies.json`, and sent immediately to the matching client
 - Canvas interpolation, vector tanks, particles, event feed, and synthesized audio
@@ -84,7 +87,8 @@ The client compiles and caches the selected source, then uses it as its main dec
 - Bullet speed, firing cooldown, and bullet damage;
 - `Bullets per tank`: 0–999 rounds; firing is rejected at zero;
 - `Unlimited ammo`: never decrement ammo and display `∞`;
-- `Wall damage / second`: continuous time-based HP loss while touching a wall or map boundary.
+- `Wall damage / second`: continuous time-based HP loss while touching or approaching a wall or map boundary;
+- `Wall damage range`: the proximity distance that activates damage, even when the tank is stationary.
 
 The current values persist in `config/match.json`. Ammo is included in snapshots and replays. Wall contact is also highlighted in the Canvas renderer.
 
@@ -154,6 +158,12 @@ docs/PROMPTS.md               Copy-paste prompts for other AI models
 ```
 
 The engine is the only authority. Do not add physics or win-condition logic to the browser.
+
+## Renaming and permanent rankings
+
+Use **Player name** and **Rename player** beside the preset selector. Renaming preserves the tank ID and current WebSocket connection, updates the client for future reconnects, and moves its code and existing ranking history to the new name.
+
+`data/stats.json` permanently stores matches, wins, losses, win rate, kills, and deaths by **player name**. It is updated once at each match settlement and survives server restarts. It is outside the public mount and excluded from source control. The Multi-match rankings table refreshes automatically after a match.
 
 ## Docker
 

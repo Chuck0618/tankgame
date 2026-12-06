@@ -174,6 +174,10 @@ function updateUI(snapshot) {
 function acceptSnapshot(snapshot) {
   if (snapshot.type !== 'GAME_SNAPSHOT') return;
   lastLive = snapshot;
+  if (snapshot.status === 'ended' && snapshot.frame_id !== lastRankedFrame) {
+    lastRankedFrame = snapshot.frame_id;
+    loadRankings();
+  }
   if (mode === 'live') {
     renderer.setSnapshot(snapshot);
     updateUI(snapshot);
@@ -316,6 +320,7 @@ function renderStrategyEditor() {
   $('strategyEnabled').checked = config.enabled !== false;
   $('strategyFire').checked = config.fire !== false;
   $('strategyCode').value = config.code || '';
+  $('playerNameInput').value = selectedPlayer;
   if (config.preset && [...$('strategyPreset').options].some(option => option.value === config.preset)) {
     $('strategyPreset').value = config.preset;
   }
@@ -375,11 +380,47 @@ $('resetStrategyBtn').addEventListener('click', async () => {
   } catch (error) { $('strategyStatus').textContent = `Reset failed: ${error.message}`; }
 });
 
+$('renamePlayerBtn').addEventListener('click', async () => {
+  if (!selectedPlayer) return;
+  const name = $('playerNameInput').value.trim();
+  if (!name) { $('strategyStatus').textContent = 'Player name cannot be empty.'; return; }
+  try {
+    const response = await fetch('/api/players/rename', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({player: selectedPlayer, name})});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    selectedPlayer = name; strategyPlayers = data.players;
+    renderPlayerTabs(); renderStrategyEditor();
+    $('strategyStatus').textContent = `Renamed to ${name}; strategies and permanent history were transferred.`;
+    toast(`Player renamed to ${name}.`);
+  } catch (error) { $('strategyStatus').textContent = `Rename failed: ${error.message}`; }
+});
+
+let lastRankedFrame = 0;
+let rankingsData = {players: []};
+async function loadRankings() {
+  try {
+    const response = await fetch('/api/rankings');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    rankingsData = await response.json();
+    const body = $('rankingsBody'); body.replaceChildren();
+    for (const [index, player] of rankingsData.players.entries()) {
+      const row = document.createElement('tr');
+      for (const value of [index + 1, player.name, player.matches,
+        `${Math.round(player.win_rate * 100)}%`, player.wins, player.losses, player.kills, player.deaths]) {
+        const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell);
+      }
+      body.append(row);
+    }
+  } catch (error) { $('settingsStatus').textContent = `Rankings load failed: ${error.message}`; }
+}
+
 let matchSettings = {};
 const parameterFields = {
   matchSeconds: 'match_seconds', tickMs: 'tick_ms', maxHp: 'max_hp',
   tankSpeed: 'tank_speed', bulletSpeed: 'bullet_speed', bulletCooldown: 'bullet_cooldown',
   bulletDamage: 'bullet_damage', ammoLimit: 'ammo_limit', wallDamageRate: 'wall_damage_rate',
+  wallDamageRange: 'wall_damage_range',
 };
 
 function renderMatchSettings() {
@@ -431,6 +472,8 @@ window.__arenaProbe = () => ({
   connectedClients: lastLive?.tanks.filter(tank => tank.connected).length || 0,
   positions: lastLive ? Object.fromEntries(lastLive.tanks.map(tank => [tank.name, [tank.x, tank.y]])) : {},
   settings: matchSettings,
+  rankingCount: rankingsData.players.length,
+  rankings: rankingsData.players,
 });
 
 function frame(now) {
@@ -450,5 +493,6 @@ function frame(now) {
 updateAudio();
 loadStrategies();
 loadMatchSettings();
+loadRankings();
 connect();
 requestAnimationFrame(frame);

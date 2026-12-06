@@ -39,6 +39,13 @@ with sync_playwright() as p:
     page.wait_for_function("window.__arenaProbe().strategy.preset==='sentinel' && window.__arenaProbe().strategy.fire===false")
     page.locator('#resetStrategyBtn').click()
     page.wait_for_function("window.__arenaProbe().strategy.preset==='hunter' && window.__arenaProbe().strategy.fire===true")
+    page.locator('#playerNameInput').fill('ClaudePrime')
+    page.locator('#renamePlayerBtn').click()
+    page.wait_for_function("window.__arenaProbe().selectedPlayer==='ClaudePrime'")
+    assert page.get_by_role('button', name='ClaudePrime', exact=True).is_visible()
+    page.locator('#playerNameInput').fill('Claude')
+    page.locator('#renamePlayerBtn').click()
+    page.wait_for_function("window.__arenaProbe().selectedPlayer==='Claude'")
 
     # GPT's preset code is the client's main strategy and keeps it stationary.
     page.get_by_role('button', name='GPT', exact=True).click()
@@ -68,6 +75,7 @@ with sync_playwright() as p:
     page.locator('#bulletSpeed').fill('420')
     page.locator('#bulletCooldown').fill('0.4')
     page.locator('#bulletDamage').fill('20')
+    page.locator('#wallDamageRange').fill('20')
     page.locator('#saveSettingsBtn').click()
     page.wait_for_function("window.__arenaProbe().settings.match_seconds===4 && window.__arenaProbe().settings.tank_speed===150 && window.__arenaProbe().settings.bullet_speed===420")
     page.screenshot(path=str(out / 'waiting.png'), full_page=True)
@@ -98,6 +106,9 @@ with sync_playwright() as p:
     assert probe()['muted'] is False
     page.wait_for_function("window.__arenaProbe().status==='ended'", timeout=120000)
     page.screenshot(path=str(out / 'ended.png'), full_page=True)
+    page.wait_for_function('window.__arenaProbe().rankingCount>=4')
+    assert page.locator('#rankingsBody tr').count() >= 4
+    assert '%' in page.locator('#rankingsBody').inner_text()
     page.locator('#resetSettingsBtn').click()
     page.wait_for_function("window.__arenaProbe().settings.max_hp===100 && window.__arenaProbe().settings.match_seconds===90")
     page.locator('#replayBtn').click()

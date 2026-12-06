@@ -2,21 +2,31 @@
 from __future__ import annotations
 
 import argparse
+import json
 import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 
 def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     parser = argparse.ArgumentParser(description="Launch independent Tank Arena AI processes")
     parser.add_argument("--server", default="ws://127.0.0.1:8000/ws/ai")
-    parser.add_argument("--names", default="GPT,Claude,Gemini,DeepSeek")
+    parser.add_argument("--names")
     args = parser.parse_args()
+    names_arg = args.names
+    if names_arg is None:
+        roster = Path(__file__).resolve().parents[1] / 'config' / 'roster.json'
+        try:
+            saved = json.loads(roster.read_text()).get('names', [])
+            names_arg = ','.join(saved) if saved else 'GPT,Claude,Gemini,DeepSeek'
+        except (OSError, ValueError):
+            names_arg = 'GPT,Claude,Gemini,DeepSeek'
     processes = []
     try:
-        for name in args.names.split(","):
+        for name in names_arg.split(","):
             name = name.strip()
             if not name:
                 continue

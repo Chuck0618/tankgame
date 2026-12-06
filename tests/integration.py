@@ -108,6 +108,42 @@ def main() -> None:
         with urllib.request.urlopen(reset, timeout=3) as response:
             assert json.load(response)["ok"]
         print("Match settings persistence and read-only spectator verified")
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/rankings", timeout=3) as response:
+            rankings = json.load(response)
+        assert rankings["permanent"] and rankings["identity"] == "name"
+        assert len(rankings["players"]) == 4
+        assert all(p["matches"] >= 1 and p["wins"] + p["losses"] == p["matches"] for p in rankings["players"])
+        rename = urllib.request.Request(
+            f"http://127.0.0.1:{PORT}/api/players/rename",
+            data=json.dumps({"player": "Claude", "name": "ClaudePrime"}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(rename, timeout=3) as response:
+            renamed = json.load(response)
+        assert renamed["ok"] and "ClaudePrime" in renamed["players"]
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/health", timeout=3) as response:
+            assert json.load(response)["connected_ai"] == 4
+        restore = urllib.request.Request(
+            f"http://127.0.0.1:{PORT}/api/players/rename",
+            data=json.dumps({"player": "ClaudePrime", "name": "Claude"}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(restore, timeout=3) as response:
+            assert json.load(response)["ok"]
+        server.terminate(); server.wait(timeout=5)
+        server = subprocess.Popen([
+            os.environ.get("TANK_SERVER_BIN", str(ROOT / "build" / "tank-server")),
+            "--port", str(PORT), "--match-seconds", "3", "--tick-ms", "50", "--auto-start",
+        ], cwd=ROOT)
+        deadline = time.time() + 10
+        while True:
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/rankings", timeout=1) as response:
+                    restarted = json.load(response)
+                break
+            except Exception:
+                if time.time() > deadline: raise
+                time.sleep(.1)
+        assert restarted["players"] == rankings["players"]
+        print("Rename, connected-client preservation, and restart-persistent rankings verified")
     finally:
         client_output.close()
         for process in (clients, server):
