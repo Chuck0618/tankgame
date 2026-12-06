@@ -370,14 +370,16 @@ void Engine::collide_tanks() {
             if (!first.alive || !second.alive) continue;
             const double collision_range = (first.fortress || second.fortress) ? 40 : 30;
             if (std::abs(first.x - second.x) < collision_range && std::abs(first.y - second.y) < collision_range) {
-                if (first.fortress || second.fortress) {
-                    Tank &player = first.fortress ? second : first;
-                    player.alive = false; ++player.deaths;
-                    events.push_back({{"type", "COLLISION"}, {"tanks", {first.id, second.id}}, {"fortress", true}});
-                } else {
-                    first.alive = second.alive = false; ++first.deaths; ++second.deaths;
-                    events.push_back({{"type", "COLLISION"}, {"tanks", {first.id, second.id}}});
+                const bool fortress_collision = first.fortress || second.fortress;
+                for (Tank *tank : {&first, &second}) {
+                    tank->hp = std::max(0, tank->hp - config.collision_damage);
+                    if (tank->alive && tank->hp == 0) { tank->alive = false; ++tank->deaths; }
                 }
+                json hp = json::object();
+                hp[first.id] = first.hp; hp[second.id] = second.hp;
+                events.push_back({{"type", "COLLISION"}, {"tanks", {first.id, second.id}},
+                                  {"fortress", fortress_collision}, {"damage", config.collision_damage},
+                                  {"hp", std::move(hp)}});
             }
         }
     }
@@ -490,7 +492,8 @@ json Engine::replay() const {
     json cfg = {{"width", config.width}, {"height", config.height}, {"tick_ms", config.tick_ms},
                 {"match_seconds", config.match_seconds}, {"tank_speed", config.tank_speed},
                 {"bullet_speed", config.bullet_speed}, {"bullet_cooldown", config.bullet_cooldown},
-                {"bullet_damage", config.bullet_damage}, {"max_hp", config.max_hp},
+                {"bullet_damage", config.bullet_damage}, {"collision_damage", config.collision_damage},
+                {"max_hp", config.max_hp},
                 {"ammo_limit", config.ammo_limit}, {"ammo_infinite", config.ammo_infinite},
                 {"wall_damage_rate", config.wall_damage_rate},
                 {"wall_damage_range", config.wall_damage_range},

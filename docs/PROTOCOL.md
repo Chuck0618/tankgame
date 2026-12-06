@@ -93,7 +93,7 @@ Event types:
 - `SHOT`: `source`, `target`
 - `HIT`: `source`, `target`, `hp`
 - `DESTROY`: `source`, `target`
-- `COLLISION`: `tanks` array; both tanks are destroyed
+- `COLLISION`: `tanks` array, `fortress` boolean, `damage`, and per-tank `hp`; both units lose the configured damage (default 200), including tank-fortress contact, and are destroyed only if HP reaches zero
 - `WALL_HIT`: `bullet`, plus authoritative collision coordinates `x`, `y`
 - `MATCH_END`: `reason`, `winner_id`, `winner_name`
 
@@ -181,10 +181,10 @@ Each bullet additionally contains `ignore_walls`. Fortress bullets set it to `tr
 Finite ammunition decrements after each accepted shot. Firing is rejected at zero. `GET /api/settings` reads the live rules, and an HTTP POST updates them without resetting scores:
 
 ```json
-{"ammo_limit":30,"ammo_infinite":false,"wall_damage_rate":5,"wall_damage_range":2,"fortress_enabled":true,"fortress_hp":10000,"fortress_cooldown":0.28,"fortress_turn_rate":2.4}
+{"ammo_limit":30,"collision_damage":200,"ammo_infinite":false,"wall_damage_rate":5,"wall_damage_range":2,"fortress_enabled":true,"fortress_hp":10000,"fortress_cooldown":0.28,"fortress_turn_rate":2.4}
 ```
 
-`ammo_limit` is an integer from 0 to 999. `ammo_infinite` is boolean. `wall_damage_rate` is numeric from 0 to 100 HP per second. Settings are validated and persisted atomically to `config/match.json`. Wall damage accumulates by elapsed time rather than by frame count. A tank destroyed by wall contact emits `DESTROY` with `source: null` and no kill is credited.
+`ammo_limit` is an integer from 0 to 999. `ammo_infinite` is boolean. `wall_damage_rate` is numeric from 0 to 100 HP per second. `collision_damage` is an integer from 1 to 10000 and defaults to 200. Settings are validated and persisted atomically to `config/match.json`. Wall damage accumulates by elapsed time rather than by frame count. A tank destroyed by wall contact emits `DESTROY` with `source: null` and no kill is credited.
 
 Additional event type:
 

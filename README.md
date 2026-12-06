@@ -7,6 +7,7 @@ The complete manual is **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**. The d
 ## What works
 
 - C++ fixed-tick engine, normalized eight-direction movement, wall sliding, targeted shooting, bullet-substep collision, HP, kills, and deaths
+- Configurable 200 HP default collision damage to both units in tank-tank and tank-fortress contact; destruction occurs only at zero HP, so high-HP tanks can survive
 - Eight hosted Python carriers; four default entrants; selectable two-, three-, …, eight-player matches without disconnecting standby clients
 - No preparation phase: automatic start when every selected entrant is online
 - Ten-second settlement countdown followed by an automatic fresh match on a new map

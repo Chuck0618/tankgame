@@ -105,6 +105,28 @@ int main() {
         assert(changed);
     }
     {
+        GameConfig cfg; cfg.max_hp = 500; cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B"}); e.status = "running";
+        e.tanks[0].x = e.tanks[1].x = 100; e.tanks[0].y = e.tanks[1].y = 100;
+        e.step({});
+        assert(e.tanks[0].alive && e.tanks[1].alive);
+        assert(e.tanks[0].hp == 300 && e.tanks[1].hp == 300);
+        const auto &event = e.events.back();
+        assert(event["type"] == "COLLISION" && event["damage"] == 200);
+        assert(event["hp"]["T1"] == 300 && event["hp"]["T2"] == 300);
+    }
+    {
+        GameConfig cfg; cfg.max_hp = 500; cfg.wall_damage_rate = 0; cfg.fortress_enabled = true;
+        Engine e(cfg, {"A", "B"}); e.status = "running";
+        e.tanks[0].x = e.tanks[0].y = 100; e.tanks[1].x = 800; e.tanks[1].y = 500;
+        auto *fort = e.by_id("FORT"); fort->x = fort->y = 100; fort->cooldown = 999;
+        e.step({});
+        assert(e.tanks[0].alive && e.tanks[0].hp == 300);
+        assert(fort->alive && fort->hp == cfg.fortress_hp - 200);
+        const auto &event = e.events.back();
+        assert(event["type"] == "COLLISION" && event["fortress"] == true && event["damage"] == 200);
+    }
+    {
         GameConfig cfg = test_config(100); cfg.ammo_limit = 1; cfg.wall_damage_rate = 0;
         Engine e(cfg, {"A", "B"}); e.status = "running"; e.walls.clear();
         auto &a = e.tanks[0]; auto &b = e.tanks[1];

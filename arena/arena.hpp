@@ -13,6 +13,7 @@ struct GameConfig {
     double match_seconds = 90.0, tank_speed = 125.0, bullet_speed = 340.0;
     double bullet_cooldown = 0.55;
     int bullet_damage = 25, max_hp = 100, ammo_limit = 30;
+    int collision_damage = 200;
     bool ammo_infinite = false;
     double wall_damage_rate = 5.0, wall_damage_range = 2.0;
     bool fortress_enabled = false;

@@ -4,6 +4,7 @@
   "bullet_cooldown": 0.55,
   "bullet_damage": 25,
   "bullet_speed": 340.0,
+  "collision_damage": 200,
   "fortress_cooldown": 0.28,
   "fortress_enabled": false,
   "fortress_hp": 10000,

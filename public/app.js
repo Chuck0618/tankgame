@@ -42,7 +42,7 @@ function eventText(snapshot, event) {
   if (event.type === 'DESTROY') return event.source
     ? `${tankName(snapshot, event.target)} destroyed by ${tankName(snapshot, event.source)}`
     : `${tankName(snapshot, event.target)} destroyed by wall damage`;
-  if (event.type === 'COLLISION') return `Collision: ${event.tanks.map(id => tankName(snapshot, id)).join(' + ')}`;
+  if (event.type === 'COLLISION') return `Collision: ${event.tanks.map(id => tankName(snapshot, id)).join(' + ')} · ${event.damage || 200} HP each`;
   if (event.type === 'WALL_HIT') return 'A bullet hit a wall';
   if (event.type === 'WALL_DAMAGE') return `${tankName(snapshot, event.target)} is taking wall damage · ${event.hp} HP`;
   if (event.type === 'MATCH_END') return event.winner_name ? `Winner: ${event.winner_name}` : 'Match drawn';
@@ -614,7 +614,8 @@ let matchSettings = {};
 const parameterFields = {
   matchSeconds: 'match_seconds', tickMs: 'tick_ms', maxHp: 'max_hp',
   tankSpeed: 'tank_speed', bulletSpeed: 'bullet_speed', bulletCooldown: 'bullet_cooldown',
-  bulletDamage: 'bullet_damage', ammoLimit: 'ammo_limit', wallDamageRate: 'wall_damage_rate',
+  bulletDamage: 'bullet_damage', collisionDamage: 'collision_damage',
+  ammoLimit: 'ammo_limit', wallDamageRate: 'wall_damage_rate',
   wallDamageRange: 'wall_damage_range', fortressHp: 'fortress_hp', fortressCooldown: 'fortress_cooldown',
   fortressTurnRate: 'fortress_turn_rate',
 };

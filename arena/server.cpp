@@ -144,7 +144,8 @@ json ArenaServer::match_settings() const {
         {"tick_ms", engine.config.tick_ms}, {"match_seconds", engine.config.match_seconds},
         {"max_hp", engine.config.max_hp}, {"tank_speed", engine.config.tank_speed},
         {"bullet_speed", engine.config.bullet_speed}, {"bullet_cooldown", engine.config.bullet_cooldown},
-        {"bullet_damage", engine.config.bullet_damage}, {"ammo_limit", engine.config.ammo_limit},
+        {"bullet_damage", engine.config.bullet_damage}, {"collision_damage", engine.config.collision_damage},
+        {"ammo_limit", engine.config.ammo_limit},
         {"ammo_infinite", engine.config.ammo_infinite}, {"wall_damage_rate", engine.config.wall_damage_rate},
         {"wall_damage_range", engine.config.wall_damage_range},
         {"fortress_enabled", engine.config.fortress_enabled}, {"fortress_hp", engine.config.fortress_hp},
@@ -185,6 +186,7 @@ bool ArenaServer::update_match_settings(const json &body, std::string &error) {
         !number("bullet_speed", 20, 2000, next.bullet_speed) ||
         !number("bullet_cooldown", 0, 10, next.bullet_cooldown) ||
         !integer("bullet_damage", 1, 100, next.bullet_damage) ||
+        !integer("collision_damage", 1, 10000, next.collision_damage) ||
         !integer("ammo_limit", 0, 999, next.ammo_limit) ||
         !number("wall_damage_rate", 0, 100, next.wall_damage_rate) ||
         !number("wall_damage_range", 0, 150, next.wall_damage_range) ||

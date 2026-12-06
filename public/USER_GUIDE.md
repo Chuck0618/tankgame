@@ -163,6 +163,7 @@ The parameter panel applies changes to the current C++ engine and writes `config
 | Bullet speed | `bullet_speed` | 340 | 20–2000 | Speed used by newly fired bullets |
 | Fire cooldown | `bullet_cooldown` | 0.55 | 0–10 | Minimum seconds between accepted shots |
 | Bullet damage | `bullet_damage` | 25 | 1–100 | HP removed by a bullet hit |
+| Collision damage | `collision_damage` | 200 | 1–10000 | HP removed from both units in tank-tank or tank-fortress contact |
 | Bullets per tank | `ammo_limit` | 30 | 0–999 | Initial/current finite ammunition; firing stops at zero |
 | Unlimited ammo | `ammo_infinite` | false | boolean | Never decrement ammunition; display `∞` |
 | Wall damage / second | `wall_damage_rate` | 5 | 0–100 | HP lost per second near a wall or map boundary |
@@ -310,6 +311,7 @@ Changes one or more parameters. Omitted fields keep their current values.
   "bullet_speed": 420,
   "bullet_cooldown": 0.4,
   "bullet_damage": 20,
+  "collision_damage": 200,
   "ammo_limit": 40,
   "ammo_infinite": false,
   "wall_damage_rate": 6,
@@ -580,7 +582,7 @@ To test a public deployment:
 ARENA_URL=https://huchq.cn:10004 python3 tests/browser.py
 ```
 
-The tests cover C++ physics, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history and all default target selection, universal fortress-bullet evasion and body-collision avoidance, enlarged hitbox and three-barrel rendering, sixteen executable presets and Conservative time/ammo budgeting, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, all ten soundtrack choices and continuous advancement, independent background/effects gain controls and mute, replay export, match controls, spectator read-only behavior, warning-invariant tactical movement without damage and warning-triggered escape, plus wall-insensitive offensive presets that suppress blocked shots and reposition, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, win-rate band widths without a W column, permanently enabled autopilot/firing, read-only spectator settlement, independent spectator audio/mute/music-volume/effects-volume state, matching full ranking/history tables and settlement refresh, and automatic hide, uniform X/Y Canvas scaling with centered letterboxing, 320–430px layouts, high-DPR displays, and mobile overflow.
+The tests cover C++ physics, configurable 200-damage tank-tank and tank-fortress contact with high-HP survival, exact turret/bullet bearing agreement, wall-impact coordinates, proximity damage while stationary, ammunition exhaustion, unlimited ammunition, 25 rounds of non-overlapping eight-player map generation, safe spawn changes, fortress exclusion from players/winners/rankings/history and all default target selection, universal fortress-bullet evasion and body-collision avoidance, enlarged hitbox and three-barrel rendering, sixteen executable presets and Conservative time/ammo budgeting, two/four/six/eight-player selection with eight carriers online, Python code delivery, active and standby renaming, permanent rankings, structured settlement history, the real ten-second automatic restart, all ten soundtrack choices and continuous advancement, independent background/effects gain controls and mute, replay export, match controls, spectator read-only behavior, warning-invariant tactical movement without damage and warning-triggered escape, plus wall-insensitive offensive presets that suppress blocked shots and reposition, matching `WALL_HIT`/`WALL_DAMAGE` visual-event processing on both entries, win-rate band widths without a W column, permanently enabled autopilot/firing, read-only spectator settlement, independent spectator audio/mute/music-volume/effects-volume state, matching full ranking/history tables and settlement refresh, and automatic hide, uniform X/Y Canvas scaling with centered letterboxing, 320–430px layouts, high-DPR displays, and mobile overflow.
 
 ## 12. Troubleshooting
 
