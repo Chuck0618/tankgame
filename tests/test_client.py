@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 from clients.mock import run_strategy
 
 
@@ -25,6 +26,12 @@ class ClientCodeTests(unittest.TestCase):
 '''
         result = run_strategy(state(), {"code": source, "enabled": True, "fire": False})
         self.assertFalse(result["fire"])
+
+    def test_all_preset_files_execute(self):
+        for path in sorted(Path('presets').glob('*.py')):
+            with self.subTest(preset=path.name):
+                result = run_strategy(state(), {"code": path.read_text(), "enabled": True, "fire": True})
+                self.assertIn(result.get("move"), {"N", "NE", "E", "SE", "S", "SW", "W", "NW", "STAY"})
 
     def test_disabled_autopilot_uses_fallback(self):
         source = '''def decide(state):

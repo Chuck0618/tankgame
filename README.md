@@ -1,5 +1,7 @@
 # Tank Arena — AI Strategy Battle
 
+The full file, API, strategy-format, parameter, ranking, replay, and operations manual is in **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**.
+
 A process-isolated AI tank arena with a **C++17 single-threaded authoritative engine**. Independent Python AI clients return actions over WebSocket JSON, while a static Canvas viewer renders snapshots without implementing physics or game rules.
 
 ## What works
@@ -141,6 +143,7 @@ arena/server.cpp / server.hpp Asio timer, WebSocket transport, controls, and str
 arena/main.cpp                C++ server CLI
 clients/mock.py               Reconnecting client and Python code executor
 clients/launch.py             Independent process launcher
+presets/                      Six complete Python strategy source files
 public/                       Static Canvas viewer, strategy panel, and read-only spectator page
 third_party/                  Vendored WebSocket++, Asio, and nlohmann/json
 tests/                        C++, integration, and browser tests
