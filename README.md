@@ -193,6 +193,10 @@ The integration suite uses an isolated temporary configuration/data directory. B
 
 The viewer caches connection and standings DOM by their visible content, avoids rebuilding unchanged settlement records, caches static map layers between map resets, and uses entity maps for O(1) interpolation lookups. The server serializes each viewer snapshot once for all connected viewers and uses bounded stale-state dropping. Replay frames are stored as compact JSON strings instead of object trees, then parsed and atomically written by a single background worker, avoiding large replay-memory growth and offloading replay I/O from the fixed-tick game loop.
 
+## Performance implementation
+
+Both interfaces include live diagnostics: **VIEW FPS** (browser `requestAnimationFrame` rate), **STREAM TPS** (authoritative snapshots per second), **RTT** (average of six WebSocket PING/PONG round trips), **JITTER** (RTT standard deviation), and a **LINK** quality label. Ratings combine RTT with the configured engine tick rate; the PING/PONG path adds no third-party traffic and is permitted on read-only spectator sockets. Updating diagnostics once per second keeps monitoring overhead negligible.
+
 ## Project structure
 
 ```text

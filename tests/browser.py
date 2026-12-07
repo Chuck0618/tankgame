@@ -93,6 +93,10 @@ with sync_playwright() as p:
         probe = lambda: page.evaluate('window.__arenaProbe()')
         page.wait_for_function("window.__arenaProbe().status==='running'")
         page.wait_for_function('window.__arenaProbe().presetCount===16')
+        page.wait_for_function('window.__arenaProbe().diagnostics.fps>0 && window.__arenaProbe().diagnostics.streamTps>0 && window.__arenaProbe().diagnostics.rtt!==null', timeout=15000)
+        diagnostics = probe()['diagnostics']
+        assert diagnostics['fps'] > 20 and diagnostics['streamTps'] > 5 and diagnostics['rtt'] >= 0
+        assert diagnostics['quality'] in {'GOOD', 'WARN', 'POOR'}
 
         state = probe()
         assert state['tankCount'] == 4 and state['connectedClients'] == 8 and state['activeConnected'] == 4
@@ -322,6 +326,10 @@ with sync_playwright() as p:
         spectator.on('response', lambda response: bad.append(f'spectator: {response.status} {response.url}') if response.status >= 400 else None)
         spectator.goto(BASE + '/spectator', wait_until='networkidle')
         spectator.wait_for_function('window.__ARENA_READY__===true')
+        spectator.wait_for_function('window.__arenaProbe().diagnostics.fps>0 && window.__arenaProbe().diagnostics.streamTps>0 && window.__arenaProbe().diagnostics.rtt!==null', timeout=15000)
+        spectator_diagnostics = spectator.evaluate('window.__arenaProbe().diagnostics')
+        assert spectator_diagnostics['fps'] > 20 and spectator_diagnostics['streamTps'] > 5
+        assert spectator_diagnostics['rtt'] >= 0 and spectator_diagnostics['quality'] in {'GOOD', 'WARN', 'POOR'}
         assert spectator.locator('.strategy-panel').count() == 0
         assert spectator.locator('.participant-panel').count() == 0
         assert spectator.locator('.control-deck').count() == 0

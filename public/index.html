@@ -75,6 +75,13 @@
           <button class="button" id="exitReplayBtn" type="button">Exit replay</button>
         </div>
         <div class="status-line" id="statusLine" role="status" aria-live="polite">Connecting to the authoritative engine…</div>
+        <div class="diagnostics" id="diagnostics" aria-label="Performance and network diagnostics">
+          <span>VIEW <strong id="renderFps">-- FPS</strong></span>
+          <span>STREAM <strong id="snapshotTps">-- TPS</strong></span>
+          <span>RTT <strong id="networkRtt">-- ms</strong></span>
+          <span>JITTER <strong id="networkJitter">-- ms</strong></span>
+          <span>LINK <strong id="networkQuality" data-quality="MEASURING">MEASURING</strong></span>
+        </div>
       </section>
 
       <aside class="sidebar" aria-label="Competitors and events">

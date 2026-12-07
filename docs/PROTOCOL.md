@@ -166,6 +166,22 @@ The server validates player names, booleans, known preset IDs, and code size (ma
 
 `enabled` and `fire` are always normalized to `true`, including legacy stored configurations and API requests that supply `false`. The browser exposes no disable controls. Every player uses Python code as its main strategy; there is no behavior-tree interpreter.
 
+## Viewer diagnostics: PING/PONG
+
+A viewer or spectator can measure transport latency without opening any game-control capability:
+
+```json
+{"type":"PING","client_time":12345.678}
+```
+
+The server responds:
+
+```json
+{"type":"PONG","client_time":12345.678,"frame_id":42}
+```
+
+The browser computes RTT from its own monotonic clock, averages six samples, and displays standard deviation as jitter. PING/PONG is explicitly allowed on `/ws/spectator`; `CONTROL` messages remain rejected there.
+
 ## Custom presets and history clearing
 
 Save the current editor source as a persistent custom preset with `POST /api/presets`:

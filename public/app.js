@@ -1,10 +1,12 @@
 import { ArenaRenderer } from './renderer.js';
 import { ArenaAudio, MUSIC_TRACKS } from './audio.js';
+import { ArenaDiagnostics } from './diagnostics.js';
 
 const $ = id => document.getElementById(id);
 const COLORS = ['#ff8054', '#b7ec74', '#76a9ff', '#d99aff', '#ffd166', '#5bd8cb', '#ff6e7a', '#a7b5c5'];
 const renderer = new ArenaRenderer($('arena'));
 const audio = new ArenaAudio();
+const diagnostics = new ArenaDiagnostics(updateDiagnostics);
 let ws = null;
 let mode = 'live';
 let lastLive = null;
@@ -24,6 +26,15 @@ function setText(id, value) {
   const element = $(id);
   const text = String(value);
   if (element.textContent !== text) element.textContent = text;
+}
+
+function updateDiagnostics(metrics) {
+  setText('renderFps', `${metrics.fps.toFixed(0)} FPS`);
+  setText('snapshotTps', `${metrics.streamTps.toFixed(1)} TPS`);
+  setText('networkRtt', metrics.rtt === null ? '-- ms' : `${Math.round(metrics.rtt)} ms`);
+  setText('networkJitter', metrics.jitter === null ? '-- ms' : `±${metrics.jitter.toFixed(1)} ms`);
+  setText('networkQuality', metrics.quality);
+  $('networkQuality').dataset.quality = metrics.quality;
 }
 
 function toast(message) {
@@ -279,6 +290,7 @@ function updateUI(snapshot) {
 
 function acceptSnapshot(snapshot) {
   if (snapshot.type !== 'GAME_SNAPSHOT') return;
+  diagnostics.snapshot();
   const newlySettled = snapshot.status === 'ended' && lastLive?.status !== 'ended';
   lastLive = snapshot;
   if (newlySettled) loadRankings();
@@ -298,13 +310,19 @@ function connect() {
     reconnectDelay = 400;
     $('connection').classList.add('online');
     $('connectionText').textContent = 'Engine online';
+    diagnostics.attach(ws);
     if (lastLive) updateUI(lastLive);
   };
   ws.onmessage = event => {
-    try { acceptSnapshot(JSON.parse(event.data)); }
+    try {
+      const data = JSON.parse(event.data);
+      if (diagnostics.handleMessage(data)) return;
+      acceptSnapshot(data);
+    }
     catch { toast('Received an invalid engine message.'); }
   };
   ws.onclose = () => {
+    diagnostics.close();
     connected = false;
     $('connection').classList.remove('online');
     $('connectionText').textContent = 'Reconnecting';
@@ -703,6 +721,7 @@ function renderMatchSettings() {
   $('fortressEnabled').checked = Boolean(matchSettings.fortress_enabled);
   $('ammoLimit').disabled = Boolean(matchSettings.ammo_infinite);
   $('engineRate').textContent = `${Math.round(1000 / (matchSettings.tick_ms || 50))} TPS`;
+  diagnostics.setExpectedTps(1000 / (matchSettings.tick_ms || 50));
 }
 
 async function loadMatchSettings() {
@@ -758,6 +777,7 @@ window.__arenaProbe = () => ({
   positions: lastLive ? Object.fromEntries(lastLive.tanks.map(tank => [tank.name, [tank.x, tank.y]])) : {},
   tanks: lastLive?.tanks || [], walls: lastLive?.walls || [], settings: matchSettings,
   result: lastLive?.result || null,
+  diagnostics: diagnostics.metrics,
   rankingCount: rankingsData.players.length, rankings: rankingsData.players,
   history: rankingsData.history || [],
 });
@@ -772,6 +792,7 @@ function frame(now) {
       $('replayPlayBtn').textContent = 'Play replay';
     }
   }
+  diagnostics.frame(now);
   renderer.draw(now);
   requestAnimationFrame(frame);
 }

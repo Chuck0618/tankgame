@@ -30,6 +30,13 @@
           </div>
         </div>
         <div class="status-line" id="statusLine">Connecting to the spectator channel…</div>
+        <div class="diagnostics" aria-label="Spectator performance and network diagnostics">
+          <span>VIEW <strong id="spectatorRenderFps">-- FPS</strong></span>
+          <span>STREAM <strong id="spectatorSnapshotTps">-- TPS</strong></span>
+          <span>RTT <strong id="spectatorNetworkRtt">-- ms</strong></span>
+          <span>JITTER <strong id="spectatorNetworkJitter">-- ms</strong></span>
+          <span>LINK <strong id="spectatorNetworkQuality" data-quality="MEASURING">MEASURING</strong></span>
+        </div>
         <div class="spectator-audio-controls" role="group" aria-label="Independent spectator audio controls">
           <span>VIEWER AUDIO · INDEPENDENT</span>
           <button class="button icon-button" id="spectatorMuteBtn" type="button" aria-pressed="false" aria-label="Mute spectator music and effects">Audio on</button>

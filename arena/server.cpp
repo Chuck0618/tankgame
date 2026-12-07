@@ -618,6 +618,11 @@ void ArenaServer::on_message(handle handle, server_t::message_ptr message) {
     try {
         auto data = json::parse(message->get_payload(), nullptr, false);
         if (data.is_discarded()) return;
+        if (data.value("type", "") == "PING" && data.contains("client_time") && data["client_time"].is_number()) {
+            send_json(handle, {{"type", "PONG"}, {"client_time", data["client_time"]},
+                               {"frame_id", engine.frame_id}});
+            return;
+        }
         if (found->second.role == Role::VIEWER) {
         if (found->second.read_only) return;
         if (data.value("type", "") == "CONTROL") control(data);

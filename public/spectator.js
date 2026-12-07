@@ -1,10 +1,12 @@
 import { ArenaRenderer } from './renderer.js';
 import { ArenaAudio, MUSIC_TRACKS } from './audio.js';
+import { ArenaDiagnostics } from './diagnostics.js';
 
 const $ = id => document.getElementById(id);
 const COLORS = ['#ff8054', '#b7ec74', '#76a9ff', '#d99aff', '#ffd166', '#5bd8cb', '#ff6e7a', '#a7b5c5'];
 const renderer = new ArenaRenderer($('arena'));
 const audio = new ArenaAudio('tankArenaSpectator');
+const diagnostics = new ArenaDiagnostics(updateDiagnostics);
 let latest = null;
 let delay = 400;
 let lastEventFrame = 0;
@@ -17,6 +19,15 @@ function setText(id, value) {
   const element = $(id);
   const text = String(value);
   if (element.textContent !== text) element.textContent = text;
+}
+
+function updateDiagnostics(metrics) {
+  setText('spectatorRenderFps', `${metrics.fps.toFixed(0)} FPS`);
+  setText('spectatorSnapshotTps', `${metrics.streamTps.toFixed(1)} TPS`);
+  setText('spectatorNetworkRtt', metrics.rtt === null ? '-- ms' : `${Math.round(metrics.rtt)} ms`);
+  setText('spectatorNetworkJitter', metrics.jitter === null ? '-- ms' : `±${metrics.jitter.toFixed(1)} ms`);
+  setText('spectatorNetworkQuality', metrics.quality);
+  $('spectatorNetworkQuality').dataset.quality = metrics.quality;
 }
 
 function recordFor(name) {
@@ -153,6 +164,7 @@ async function loadRankings() {
 }
 
 function render(snapshot) {
+  diagnostics.snapshot();
   const previousStatus = latest?.status;
   latest = snapshot;
   if (snapshot.history_revision !== undefined && snapshot.history_revision !== historyRevision) {
@@ -218,14 +230,20 @@ document.addEventListener('pointerdown', () => { audio.unlock(); }, {once: true}
 function connect() {
   const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/spectator`);
   ws.onopen = () => {
+    diagnostics.attach(ws);
     $('connection').classList.add('online'); $('connectionText').textContent = 'Spectator online';
     $('statusLine').textContent = 'Read-only spectator channel · no control messages are accepted';
   };
   ws.onmessage = event => {
-    try { const data = JSON.parse(event.data); if (data.type === 'GAME_SNAPSHOT') render(data); }
+    try {
+      const data = JSON.parse(event.data);
+      if (diagnostics.handleMessage(data)) return;
+      if (data.type === 'GAME_SNAPSHOT') render(data);
+    }
     catch { $('statusLine').textContent = 'Invalid snapshot received'; }
   };
   ws.onclose = () => {
+    diagnostics.close();
     $('connection').classList.remove('online'); $('connectionText').textContent = 'Reconnecting';
     setTimeout(connect, delay); delay = Math.min(4000, reconnectDelay(delay));
   };
@@ -243,8 +261,10 @@ window.__arenaProbe = () => ({ready: Boolean(window.__ARENA_READY__), status: la
   muted: audio.muted, musicPlaying: audio.isMusicPlaying(), musicStep: audio.step,
   musicVolume: audio.musicVolume, effectsVolume: audio.effectsVolume,
   musicTrack: audio.track, musicTrackCount: MUSIC_TRACKS.length,
-  settlementVisible: Boolean(latest?.status === 'ended' && !$('spectatorSettlement').hidden)});
-function frame(now) { renderer.draw(now); requestAnimationFrame(frame); }
+  settlementVisible: Boolean(latest?.status === 'ended' && !$('spectatorSettlement').hidden),
+  diagnostics: diagnostics.metrics});
+function frame(now) { diagnostics.frame(now); renderer.draw(now); requestAnimationFrame(frame); }
 populateMusicOptions(); updateAudio(); loadRankings(); connect(); requestAnimationFrame(frame);
+fetch('/api/settings').then(response => response.json()).then(settings => diagnostics.setExpectedTps(1000 / settings.tick_ms)).catch(() => {});
 // Spectators also default to sound on, with a gesture fallback when required.
 audio.unlock().catch(() => {});
