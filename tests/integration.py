@@ -162,12 +162,13 @@ def main():
             assert len(strategies["players"]) == 8 and len(strategies["presets"]) == 16
             assert len({preset["code"] for preset in strategies["presets"]}) == 16
             assert strategies["players"]["Copilot"]["preset"] == "conservative"
-            created = request("/api/presets", {"label": "Integration Custom",
+            created = request("/api/presets", {"label": "防守 Test",
                 "description": "Persistent custom preset test",
                 "code": "def decide(state):\n    return {\"move\":\"STAY\",\"fire\":False,\"target_id\":None}\n"})
             assert created["ok"] and next(p for p in created["presets"] if p["id"] == created["preset_id"])["custom"] is True
             assert len(created["presets"]) == 17
             custom_id = created["preset_id"]
+            assert custom_id.startswith("防守-test-")
             custom_file = work / "presets" / f"{custom_id}.py"
             assert custom_file.is_file() and "def decide" in custom_file.read_text()
             stored_custom = json.loads((work / "config" / "strategies.json").read_text())["custom_presets"][custom_id]

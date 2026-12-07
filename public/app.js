@@ -482,6 +482,7 @@ function renderStrategyEditor() {
     $('strategyPreset').value = config.preset;
   }
   const preset = strategyPresets.find(item => item.id === config.preset);
+  $('newPresetName').placeholder = `${selectedPlayer} ${preset?.label || 'Custom'} copy`;
   $('strategyStatus').textContent = `${preset?.label || config.preset || 'Custom'} · ${preset?.description || 'Custom Python decide(state) is active on this client.'}`;
 }
 
@@ -489,12 +490,16 @@ function renderPresetOptions(preferred = '') {
   const select = $('strategyPreset');
   const current = preferred || select.value;
   select.replaceChildren();
+  const builtIn = document.createElement('optgroup'); builtIn.label = 'Built-in presets';
+  const custom = document.createElement('optgroup'); custom.label = 'Custom presets';
   for (const preset of strategyPresets) {
     const option = document.createElement('option'); option.value = preset.id;
-    option.textContent = preset.custom ? `${preset.label} · Custom` : preset.label;
+    option.textContent = preset.custom ? `${preset.label} · ${preset.id}` : preset.label;
     option.title = preset.description;
-    select.append(option);
+    (preset.custom ? custom : builtIn).append(option);
   }
+  if (builtIn.children.length) select.append(builtIn);
+  if (custom.children.length) select.append(custom);
   if ([...select.options].some(option => option.value === current)) select.value = current;
 }
 
@@ -538,7 +543,8 @@ $('saveStrategyBtn').addEventListener('click', async () => {
 });
 
 $('saveAsPresetBtn').addEventListener('click', async () => {
-  const label = $('newPresetName').value.trim();
+  const basePreset = strategyPresets.find(item => item.id === $('strategyPreset').value);
+  const label = $('newPresetName').value.trim() || `${selectedPlayer} ${basePreset?.label || 'Custom'} copy`;
   if (!label) { $('strategyStatus').textContent = 'Enter a name before saving this code as a preset.'; return; }
   const button = $('saveAsPresetBtn'); button.disabled = true;
   try {

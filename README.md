@@ -79,7 +79,7 @@ On the Jingdong deployment, the canonical files are under `/home/jingdong/apps/t
 
 ### Browser-saved custom presets
 
-**Save as preset** writes a real Python source file at `presets/<preset-id>.py`. The `.py` file is the canonical code source, exactly like the built-in presets. `config/strategies.json` stores only custom-preset metadata and current player assignments—no duplicate code copy:
+**Save as preset** writes a real Python source file at `presets/<preset-id>.py`. New IDs preserve readable UTF-8 text (including Chinese), use readable slug text plus a UTC timestamp, and add a numeric suffix only for true collisions. The drop-down separates built-in and custom presets and displays both custom labels and IDs. The `.py` file is the canonical code source, exactly like the built-in presets. `config/strategies.json` stores only custom-preset metadata and current player assignments—no duplicate code copy:
 
 ```json
 {

@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cctype>
 #include <cmath>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -109,8 +110,8 @@ void ArenaServer::load_strategies() {
     bool migrated = false;
     if (stored.contains("custom_presets") && stored["custom_presets"].is_object()) {
         for (const auto &[id, preset] : stored["custom_presets"].items()) {
-            const bool safe_id = !id.empty() && id.size() <= 64 && std::all_of(id.begin(), id.end(), [](unsigned char c) {
-                return std::isalnum(c) || c == '-';
+            const bool safe_id = !id.empty() && id.size() <= 160 && std::all_of(id.begin(), id.end(), [](unsigned char c) {
+                return c >= 0x80 || std::isalnum(c) || c == '-';
             });
             if (!safe_id || !preset.is_object() || !preset.contains("label") || !preset["label"].is_string() ||
                 preset["label"].get<std::string>().empty() || preset["label"].get<std::string>().size() > 40) continue;
@@ -171,13 +172,24 @@ bool ArenaServer::save_custom_preset(const json &body, std::string &error, std::
     std::string slug;
     bool separator = false;
     for (unsigned char c : label) {
-        if (std::isalnum(c)) {
-            if (separator && !slug.empty()) slug += '-';
+        if (c < 0x80 && std::isalnum(c)) {
+            if (separator && !slug.empty() && slug.back() != '-') slug += '-';
             slug += static_cast<char>(std::tolower(c));
+            separator = false;
+        } else if (c >= 0x80) {
+            if (separator && !slug.empty() && slug.back() != '-') slug += '-';
+            slug += static_cast<char>(c);  // Preserve readable UTF-8 names.
             separator = false;
         } else separator = true;
     }
+    while (!slug.empty() && slug.front() == '-') slug.erase(slug.begin());
+    while (!slug.empty() && slug.back() == '-') slug.pop_back();
     if (slug.empty()) slug = "custom";
+    const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    const std::tm utc = *std::gmtime(&now);
+    char stamp[24];
+    std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &utc);
+    slug += "-" + std::string(stamp);
     preset_id = slug;
     int suffix = 2;
     while (!preset_code(preset_id).empty() || custom_presets.contains(preset_id)) {
