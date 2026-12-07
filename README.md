@@ -77,6 +77,27 @@ curl -X POST http://127.0.0.1:8000/api/roster \
 
 On the Jingdong deployment, the canonical files are under `/home/jingdong/apps/tank/presets/`. The control room's **Player code** editor writes the selected player's current code to `config/strategies.json` and sends it to that client immediately. Editing a file under `presets/` updates the preset catalogue, but an existing player assignment changes only after loading/applying that preset or posting the code through `/api/strategies`. `GET /api/strategies` returns both the preset sources and current player assignments.
 
+### Browser-saved custom presets
+
+**Save as preset** does not add a file to `presets/`. It stores the editor source in `config/strategies.json` under the top-level `custom_presets` object; current player assignments remain under `players`:
+
+```json
+{
+  "players": {},
+  "custom_presets": {
+    "my-strategy": {
+      "id": "my-strategy",
+      "label": "My Strategy",
+      "description": "Custom strategy saved from Player code",
+      "code": "def decide(state): ...",
+      "custom": true
+    }
+  }
+}
+```
+
+On Jingdong, this file is `/home/jingdong/apps/tank/config/strategies.json`. Custom presets survive page reloads and server restarts. `DELETE /api/presets` removes the catalogue entry only; code already assigned to a player is retained as `preset: "custom"`.
+
 Select any of the eight player tabs, choose a preset, press **Load preset into editor**, edit the complete `decide(state)` source, and press **Save and apply**. Execution occurs only in that player's independent OS process. **Restore slot preset** restores that slot's own default rather than forcing every slot to Hunter.
 
 | Preset | Distinct behavior |
