@@ -195,7 +195,7 @@ The viewer caches connection and standings DOM by their visible content, avoids 
 
 ## Performance implementation
 
-Both interfaces include live diagnostics: **VIEW FPS** (browser `requestAnimationFrame` rate), **STREAM TPS** (authoritative snapshots per second), **RTT** (average of six WebSocket PING/PONG round trips), **JITTER** (RTT standard deviation), and a **LINK** quality label. Ratings combine RTT with the configured engine tick rate; the PING/PONG path adds no third-party traffic and is permitted on read-only spectator sockets. Updating diagnostics once per second keeps monitoring overhead negligible.
+Both interfaces include live diagnostics: **VIEW FPS** (browser `requestAnimationFrame` rate), **STREAM TPS** (authoritative snapshots per second), **RTT** (median of six WebSocket PING/PONG round trips), **JITTER** (median absolute deviation), and a **LINK** quality label. Hidden tabs show **BACKGROUND** instead of a misleading poor rating; foreground resumes reset stale samples and ignore pre-suspension PONG replies. Ratings combine RTT with the configured engine tick rate, add no third-party traffic, and are permitted on read-only spectator sockets. Updating diagnostics once per second keeps monitoring overhead negligible.
 
 ## Project structure
 

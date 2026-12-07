@@ -597,7 +597,7 @@ The tests cover C++ physics, independently configurable initial/final fortress c
 
 ### Background music does not start
 
-Both interfaces also show **VIEW FPS**, **STREAM TPS**, **RTT**, **JITTER**, and **LINK**. Use VIEW to detect browser rendering problems, STREAM to detect authoritative snapshot starvation, and RTT/JITTER to detect transport delay or instability. PING/PONG is supported on read-only spectator sockets.
+Both interfaces also show **VIEW FPS**, **STREAM TPS**, **RTT**, **JITTER**, and **LINK**. Use VIEW to detect browser rendering problems, STREAM to detect authoritative snapshot starvation, and RTT/JITTER to detect transport delay or instability. RTT uses the median of six samples and MAD to limit outlier influence. Background tabs show `BACKGROUND`; foreground resumes discard stale samples and ignore pre-suspension PONG replies, preventing sleep/wake cycles from inflating network measurements. PING/PONG is supported on read-only spectator sockets.
 
 ### Background music does not start
 

@@ -97,6 +97,24 @@ with sync_playwright() as p:
         diagnostics = probe()['diagnostics']
         assert diagnostics['fps'] > 20 and diagnostics['streamTps'] > 5 and diagnostics['rtt'] >= 0
         assert diagnostics['quality'] in {'GOOD', 'WARN', 'POOR'}
+        visibility_check = page.evaluate("""async()=>{
+          const mod = await import('./diagnostics.js');
+          let metrics = {};
+          const d = new mod.ArenaDiagnostics(m => Object.assign(metrics, m));
+          const now = performance.now();
+          d.handleMessage({type:'PONG', client_time:now-9000});
+          Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+          d.handleVisibility();
+          const background = metrics.quality;
+          Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});
+          d.handleVisibility();
+          d.handleMessage({type:'PONG',client_time:now-9000});
+          const staleRtt = metrics.rtt;
+          d.handleMessage({type:'PONG',client_time:performance.now()});
+          return {background, staleRtt, freshRtt:metrics.rtt, quality:metrics.quality};
+        }""")
+        assert visibility_check['background'] == 'BACKGROUND'
+        assert visibility_check['staleRtt'] is None and visibility_check['freshRtt'] >= 0
 
         state = probe()
         assert state['tankCount'] == 4 and state['connectedClients'] == 8 and state['activeConnected'] == 4

@@ -180,7 +180,7 @@ The server responds:
 {"type":"PONG","client_time":12345.678,"frame_id":42}
 ```
 
-The browser computes RTT from its own monotonic clock, averages six samples, and displays standard deviation as jitter. PING/PONG is explicitly allowed on `/ws/spectator`; `CONTROL` messages remain rejected there.
+The browser computes RTT from its own monotonic clock, using the median of six samples and median absolute deviation as jitter. Background tabs show `BACKGROUND`; foreground resumes discard stale samples and ignore PONG responses sent before the latest resume, so mobile sleep/wake cycles are not misreported as multi-second network latency. PING/PONG is explicitly allowed on `/ws/spectator`; `CONTROL` messages remain rejected there.
 
 ## Custom presets and history clearing
 
