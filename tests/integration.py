@@ -179,9 +179,10 @@ def main():
                 "max_hp": 120, "tank_speed": 150, "bullet_speed": 420,
                 "bullet_cooldown": .4, "bullet_damage": 20, "collision_damage": 200, "tick_ms": 50,
                 "match_seconds": 30, "fortress_enabled": True, "fortress_hp": 12000,
-                "fortress_cooldown": .3, "fortress_turn_rate": .9,
+                "fortress_cooldown": .3, "fortress_final_cooldown": .4, "fortress_turn_rate": .9,
             })
             assert settings["ok"] and settings["fortress_hp"] == 12000 and settings["fortress_turn_rate"] == .9
+            assert settings["fortress_final_cooldown"] == .4
             assert settings["collision_damage"] == 200
             with_fortress = asyncio.run(current_snapshot())
             fortress = next(tank for tank in with_fortress["tanks"] if tank["id"] == "FORT")

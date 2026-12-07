@@ -210,6 +210,7 @@ int main() {
         assert(replay["config"]["fortress_enabled"] == true);
         assert(replay["config"]["fortress_hp"] == cfg.fortress_hp);
         assert(replay["config"]["fortress_cooldown"] == cfg.fortress_cooldown);
+        assert(replay["config"]["fortress_final_cooldown"] == cfg.fortress_final_cooldown);
         assert(replay["config"]["fortress_turn_rate"] == cfg.fortress_turn_rate);
     }
     {
@@ -340,8 +341,8 @@ int main() {
             return 0.0;
         };
         e.time_left = 100; assert(std::abs(duration() - 4.0) < .001);
-        e.time_left = 50; assert(std::abs(duration() - 2.5) < .001);
-        e.time_left = 0; assert(std::abs(duration() - 1.0) < .001);
+        e.time_left = 50; assert(std::abs(duration() - 2.2) < .001);
+        e.time_left = 0; assert(std::abs(duration() - 0.4) < .001);
     }
     std::cout << "C++ engine tests passed\n";
 }

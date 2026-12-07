@@ -259,6 +259,7 @@ json ArenaServer::match_settings() const {
         {"wall_damage_range", engine.config.wall_damage_range},
         {"fortress_enabled", engine.config.fortress_enabled}, {"fortress_hp", engine.config.fortress_hp},
         {"fortress_cooldown", engine.config.fortress_cooldown},
+        {"fortress_final_cooldown", engine.config.fortress_final_cooldown},
         {"fortress_turn_rate", engine.config.fortress_turn_rate},
     };
 }
@@ -301,6 +302,7 @@ bool ArenaServer::update_match_settings(const json &body, std::string &error) {
         !number("wall_damage_range", 0, 150, next.wall_damage_range) ||
         !integer("fortress_hp", 100, 100000, next.fortress_hp) ||
         !number("fortress_cooldown", 0.05, 5, next.fortress_cooldown) ||
+        !number("fortress_final_cooldown", 0.05, 5, next.fortress_final_cooldown) ||
         !number("fortress_turn_rate", 0.2, 12, next.fortress_turn_rate)) return false;
     if (body.contains("ammo_infinite")) {
         if (!body["ammo_infinite"].is_boolean()) { error = "ammo_infinite must be boolean"; return false; }

@@ -270,7 +270,8 @@ void Engine::fire(Tank &tank, Tank &target) {
 double Engine::current_fortress_cooldown() const {
     const double progress = config.match_seconds > 0
         ? std::clamp(1.0 - time_left / config.match_seconds, 0.0, 1.0) : 1.0;
-    return config.fortress_cooldown * (1.0 - 0.75 * progress);
+    return config.fortress_cooldown * (1.0 - progress) +
+           config.fortress_final_cooldown * progress;
 }
 
 void Engine::fire_fortress(Tank &fortress, Tank &target) {
@@ -541,6 +542,7 @@ json Engine::replay() const {
                 {"fortress_enabled", config.fortress_enabled},
                 {"fortress_hp", config.fortress_hp},
                 {"fortress_cooldown", config.fortress_cooldown},
+                {"fortress_final_cooldown", config.fortress_final_cooldown},
                 {"fortress_turn_rate", config.fortress_turn_rate}};
     return {{"format", "tank-arena-replay-v1"}, {"config", std::move(cfg)},
             {"names", names}, {"result", match_result}, {"snapshots", snapshots}};

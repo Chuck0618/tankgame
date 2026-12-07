@@ -691,6 +691,7 @@ const parameterFields = {
   bulletDamage: 'bullet_damage', collisionDamage: 'collision_damage',
   ammoLimit: 'ammo_limit', wallDamageRate: 'wall_damage_rate',
   wallDamageRange: 'wall_damage_range', fortressHp: 'fortress_hp', fortressCooldown: 'fortress_cooldown',
+  fortressFinalCooldown: 'fortress_final_cooldown',
   fortressTurnRate: 'fortress_turn_rate',
 };
 
