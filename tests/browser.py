@@ -167,13 +167,14 @@ with sync_playwright() as p:
         page.locator('#saveAsPresetBtn').click()
         page.wait_for_function('window.__arenaProbe().presetCount===17')
         custom_id = page.locator('#strategyPreset option').last.get_attribute('value')
+        assert Path('presets', custom_id + '.py').is_file()
         page.reload(wait_until='networkidle')
         page.wait_for_function('window.__ARENA_READY__===true && window.__arenaProbe().presetCount===17')
         assert page.locator(f'#strategyPreset option[value="{custom_id}"]').count() == 1
         page.evaluate("""async id=>{const r=await fetch('/api/presets',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});if(!r.ok)throw new Error('delete failed')}""", custom_id)
         page.reload(wait_until='networkidle')
         page.wait_for_function('window.__ARENA_READY__===true && window.__arenaProbe().presetCount===16')
-
+        assert not Path('presets', custom_id + '.py').exists()
         # Sound defaults on; the first gesture unlocks it when autoplay is blocked.
         assert probe()['muted'] is False
         page.locator('#muteBtn').click()

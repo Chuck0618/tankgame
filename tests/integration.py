@@ -123,7 +123,7 @@ def main():
         match = json.loads((work / "config" / "match.json").read_text())
         match.update(match_seconds=3, fortress_enabled=False)
         (work / "config" / "match.json").write_text(json.dumps(match))
-        (work / "presets").symlink_to(ROOT / "presets", target_is_directory=True)
+        shutil.copytree(ROOT / "presets", work / "presets")
         (work / "public").symlink_to(ROOT / "public", target_is_directory=True)
         try:
             server = start_server(work)
@@ -168,6 +168,10 @@ def main():
             assert created["ok"] and next(p for p in created["presets"] if p["id"] == created["preset_id"])["custom"] is True
             assert len(created["presets"]) == 17
             custom_id = created["preset_id"]
+            custom_file = work / "presets" / f"{custom_id}.py"
+            assert custom_file.is_file() and "def decide" in custom_file.read_text()
+            stored_custom = json.loads((work / "config" / "strategies.json").read_text())["custom_presets"][custom_id]
+            assert "code" not in stored_custom and stored_custom["file"] == f"presets/{custom_id}.py"
             request("/api/presets", {"label": "", "code": "def decide(state): pass"}, expected=400)
             settings = request("/api/settings", {
                 "ammo_limit": 2, "ammo_infinite": False, "wall_damage_rate": 7.5,
@@ -245,6 +249,7 @@ def main():
             assert any(preset["id"] == custom_id and preset["custom"] for preset in persisted["presets"])
             deleted = request("/api/presets", {"id": custom_id}, method="DELETE")
             assert deleted["ok"] and len(deleted["presets"]) == 16
+            assert not custom_file.exists()
             cleared = request("/api/history/clear", {"confirm": "CLEAR"})
             assert cleared["ok"] and cleared["players"] == [] and cleared["history"] == []
             assert request("/api/rankings")["players"] == []

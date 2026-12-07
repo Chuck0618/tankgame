@@ -144,7 +144,7 @@ The C++ engine generates a new rectangular-wall map and new spawn positions on e
 
 Autopilot and firing are permanently enabled. There are no disable checkboxes, and the server normalizes legacy `enabled: false` or `fire: false` configuration values to `true`.
 
-To reuse editor code, enter **Preset name** and click **Save as preset**. The server creates a unique ID and stores the complete source under `custom_presets` in `config/strategies.json`. Custom presets appear in the drop-down after reload and server restart. This does not automatically replace the current player's assignment; use **Save and apply** separately. `POST /api/presets` creates a preset and `DELETE /api/presets` with its ID removes it without deleting code already assigned to players.
+To reuse editor code, enter **Preset name** and click **Save as preset**. The server creates a unique ID and writes the complete source to `presets/<preset-id>.py`, making the `.py` file canonical like built-in strategies. `config/strategies.json` stores only label, description, file path, and other catalogue metadata. Custom presets appear in the drop-down after reload and server restart. This does not automatically replace the current player's assignment; use **Save and apply** separately. `POST /api/presets` creates a preset and `DELETE /api/presets` removes both metadata and the `.py` source file while retaining code already assigned to players. Older JSON-only custom presets are migrated automatically.
 
 The selected client receives a `STRATEGY_CONFIG` message immediately after a successful save. Its code is compiled once per source revision and cached. A syntax or runtime error produces a client log message and a safe fallback; it does not stop the C++ engine or other clients.
 

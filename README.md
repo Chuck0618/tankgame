@@ -71,7 +71,7 @@ curl -X POST http://127.0.0.1:8000/api/roster \
 | Path | Role |
 | --- | --- |
 | `presets/*.py` | The 16 canonical, complete preset source files; each exports `decide(state)` |
-| `config/strategies.json` | Current player assignments plus custom presets saved from the browser; loaded at server startup |
+| `config/strategies.json` | Current player assignments plus custom-preset metadata; Python code lives in `presets/` |
 | `arena/presets.cpp` | Preset labels, descriptions, and catalogue order only—not player behavior |
 | `clients/mock.py` | Independent client process that compiles and executes the assigned Python code |
 
@@ -79,7 +79,7 @@ On the Jingdong deployment, the canonical files are under `/home/jingdong/apps/t
 
 ### Browser-saved custom presets
 
-**Save as preset** does not add a file to `presets/`. It stores the editor source in `config/strategies.json` under the top-level `custom_presets` object; current player assignments remain under `players`:
+**Save as preset** writes a real Python source file at `presets/<preset-id>.py`. The `.py` file is the canonical code source, exactly like the built-in presets. `config/strategies.json` stores only custom-preset metadata and current player assignments—no duplicate code copy:
 
 ```json
 {
@@ -89,14 +89,14 @@ On the Jingdong deployment, the canonical files are under `/home/jingdong/apps/t
       "id": "my-strategy",
       "label": "My Strategy",
       "description": "Custom strategy saved from Player code",
-      "code": "def decide(state): ...",
+      "file": "presets/my-strategy.py",
       "custom": true
     }
   }
 }
 ```
 
-On Jingdong, this file is `/home/jingdong/apps/tank/config/strategies.json`. Custom presets survive page reloads and server restarts. `DELETE /api/presets` removes the catalogue entry only; code already assigned to a player is retained as `preset: "custom"`.
+On Jingdong, custom source files are under `/home/jingdong/apps/tank/presets/` and metadata is `/home/jingdong/apps/tank/config/strategies.json`. Custom presets survive reloads and restarts. Existing JSON-only custom presets are migrated to `.py` files automatically. `DELETE /api/presets` removes both the catalogue entry and source file; code already assigned to a player is retained as `preset: "custom"`.
 
 Select any of the eight player tabs, choose a preset, press **Load preset into editor**, edit the complete `decide(state)` source, and press **Save and apply**. Execution occurs only in that player's independent OS process. **Restore slot preset** restores that slot's own default rather than forcing every slot to Hunter.
 

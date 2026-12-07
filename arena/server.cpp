@@ -106,13 +106,26 @@ void ArenaServer::load_strategies() {
     for (const auto &name : roster_names) strategies[name] = default_strategy(name);
     auto stored = read_json_file("config/strategies.json");
     if (!stored.is_object() || !stored.contains("players") || !stored["players"].is_object()) return;
+    bool migrated = false;
     if (stored.contains("custom_presets") && stored["custom_presets"].is_object()) {
         for (const auto &[id, preset] : stored["custom_presets"].items()) {
-            if (id.empty() || !preset.is_object() || !preset.contains("code") ||
-                !preset["code"].is_string() || preset["code"].get<std::string>().empty() ||
-                preset["code"].get<std::string>().size() > 20000 ||
-                !preset.value("label", "").size() || preset.value("label", "").size() > 40) continue;
+            const bool safe_id = !id.empty() && id.size() <= 64 && std::all_of(id.begin(), id.end(), [](unsigned char c) {
+                return std::isalnum(c) || c == '-';
+            });
+            if (!safe_id || !preset.is_object() || !preset.contains("label") || !preset["label"].is_string() ||
+                preset["label"].get<std::string>().empty() || preset["label"].get<std::string>().size() > 40) continue;
+            const std::string relative = "presets/" + id + ".py";
+            std::string code = read_text(relative);
+            if (code.empty() && preset.contains("code") && preset["code"].is_string()) {
+                code = preset["code"].get<std::string>();
+                if (!code.empty() && code.size() <= 20000) {
+                    write_atomic(relative, code);  // Migrate older JSON-only custom presets.
+                    migrated = true;
+                }
+            }
+            if (code.empty() || code.size() > 20000) continue;
             json item = preset; item["id"] = id; item["custom"] = true;
+            item["file"] = relative; item["code"] = code;
             custom_presets[id] = std::move(item);
         }
     }
@@ -126,11 +139,18 @@ void ArenaServer::load_strategies() {
         if (!normalized.is_null()) strategies[name] = normalized;
         else std::cerr << "Ignoring stored strategy for " << name << ": " << error << '\n';
     }
+    if (migrated) save_strategies();
 }
 
 void ArenaServer::save_strategies() {
+    json metadata = json::object();
+    for (const auto &[id, preset] : custom_presets.items()) {
+        json item = preset;
+        item.erase("code");  // Python files are canonical; JSON stores catalogue metadata only.
+        metadata[id] = std::move(item);
+    }
     write_atomic("config/strategies.json",
-                 json({{"players", strategies}, {"custom_presets", custom_presets}}).dump(2) + "\n");
+                 json({{"players", strategies}, {"custom_presets", metadata}}).dump(2) + "\n");
 }
 
 bool ArenaServer::save_custom_preset(const json &body, std::string &error, std::string &preset_id) {
@@ -163,8 +183,11 @@ bool ArenaServer::save_custom_preset(const json &body, std::string &error, std::
     while (!preset_code(preset_id).empty() || custom_presets.contains(preset_id)) {
         preset_id = slug + "-" + std::to_string(suffix++);
     }
+    const std::string relative = "presets/" + preset_id + ".py";
+    write_atomic(relative, code);
     custom_presets[preset_id] = {{"id", preset_id}, {"label", label},
-                                 {"description", description}, {"code", code}, {"custom", true}};
+                                 {"description", description}, {"file", relative},
+                                 {"code", code}, {"custom", true}};
     save_strategies();
     return true;
 }
@@ -175,6 +198,9 @@ bool ArenaServer::delete_custom_preset(const json &body, std::string &error) {
     }
     const std::string id = body["id"];
     if (!custom_presets.contains(id)) { error = "Custom preset not found"; return false; }
+    std::error_code filesystem_error;
+    fs::remove("presets/" + id + ".py", filesystem_error);
+    if (filesystem_error) { error = "Cannot remove preset source file: " + filesystem_error.message(); return false; }
     custom_presets.erase(id);
     // Existing players retain their code as a custom assignment after deletion.
     for (auto &[name, strategy] : strategies.items()) {

@@ -174,7 +174,7 @@ Save the current editor source as a persistent custom preset with `POST /api/pre
 {"label":"My Conservative","description":"Optional description","code":"def decide(state): ..."}
 ```
 
-The server validates name/code sizes, generates a unique slug ID, and stores it under `custom_presets` in `config/strategies.json`. Built-ins cannot be overwritten. The response includes the complete preset catalogue and `preset_id`. `DELETE /api/presets` with `{"id":"my-conservative"}` deletes only that custom preset; assigned players retain their code as `preset: "custom"`.
+The server validates name/code sizes, generates a unique slug ID, and writes the canonical source to `presets/<id>.py`. `config/strategies.json` stores custom-preset metadata under `custom_presets` without duplicating the code. Built-ins cannot be overwritten. The response includes the complete preset catalogue and `preset_id`. `DELETE /api/presets` with `{"id":"my-conservative"}` deletes the metadata and `.py` file; assigned players retain their code as `preset: "custom"`. Legacy JSON-only presets are migrated to source files on startup.
 
 Clear permanent rankings and recent match history with:
 
