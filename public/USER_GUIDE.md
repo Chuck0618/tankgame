@@ -517,7 +517,7 @@ A snapshot contains `frame_id`, `time_left`, `status`, map dimensions, walls, ac
 
 ### Engine flow and backpressure
 
-The engine never waits for an AI response. It sends state, accepts asynchronous replies for that frame, and settles the frame at the fixed deadline. Outbound state uses bounded queues and drops stale state under pressure. A disconnected or crashed client does not stop the other clients or the main loop. Each viewer snapshot is serialized once for all viewers. Replay serialization and atomic file writes run on one background worker. Browser DOM caches update connection, standings, and settlement elements only when their visible content changes.
+The engine never waits for an AI response. It sends state, accepts asynchronous replies for that frame, and settles the frame at the fixed deadline. Outbound state uses bounded queues and drops stale state under pressure. A disconnected or crashed client does not stop the other clients or the main loop. Each viewer snapshot is serialized once for all viewers. Replay frames are stored as compact JSON strings instead of nested object trees, and completed replay serialization/writes run on one background worker. Browser DOM caches update connection, standings, and settlement elements only when their visible content changes; static map layers are rebuilt only on a new map.
 
 ## 8. Permanent rankings and renaming
 

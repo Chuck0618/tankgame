@@ -191,7 +191,7 @@ The integration suite uses an isolated temporary configuration/data directory. B
 
 ## Performance implementation
 
-The viewer caches connection and standings DOM by their visible content, avoids rebuilding unchanged settlement records, and keeps Canvas interpolation separate from network delivery. The server serializes each viewer snapshot once for all connected viewers and uses bounded stale-state dropping. Completed replays are serialized and atomically written by a single background worker, so multi-megabyte replay I/O does not block the fixed-tick game loop.
+The viewer caches connection and standings DOM by their visible content, avoids rebuilding unchanged settlement records, caches static map layers between map resets, and uses entity maps for O(1) interpolation lookups. The server serializes each viewer snapshot once for all connected viewers and uses bounded stale-state dropping. Replay frames are stored as compact JSON strings instead of object trees, then parsed and atomically written by a single background worker, avoiding large replay-memory growth and offloading replay I/O from the fixed-tick game loop.
 
 ## Project structure
 

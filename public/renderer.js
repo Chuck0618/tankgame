@@ -11,6 +11,9 @@ export class ArenaRenderer {
     this.receivedAt = 0;
     this.interval = 50;
     this.effects = [];
+    this.mapLayer = null;
+    this.mapLayerKey = '';
+    this.previousEntities = new Map();
     this.seenEffects = new Set();
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.resize = this.resize.bind(this);
@@ -32,8 +35,10 @@ export class ArenaRenderer {
     if (this.current) {
       this.interval = clamp(now - this.receivedAt, 25, 200);
       this.previous = this.current;
+      this.previousEntities = new Map([...this.previous.tanks, ...this.previous.bullets].map(entity => [entity.id, entity]));
     } else {
       this.previous = snapshot;
+      this.previousEntities = new Map();
     }
     this.current = snapshot;
     this.receivedAt = now;
@@ -83,9 +88,31 @@ export class ArenaRenderer {
   }
 
   position(entity, alpha) {
-    const old = this.entityAt(this.previous?.tanks, entity.id) || this.entityAt(this.previous?.bullets, entity.id);
+    const old = this.previousEntities.get(entity.id);
     if (!old) return {x: entity.x, y: entity.y};
     return {x: old.x + (entity.x - old.x) * alpha, y: old.y + (entity.y - old.y) * alpha};
+  }
+
+  buildMapLayer(snapshot) {
+    const key = `${snapshot.map_width}x${snapshot.map_height}:${JSON.stringify(snapshot.walls || [])}`;
+    if (key === this.mapLayerKey) return;
+    this.mapLayerKey = key;
+    const width = snapshot.map_width, height = snapshot.map_height;
+    this.mapLayer = document.createElement('canvas');
+    this.mapLayer.width = width; this.mapLayer.height = height;
+    const ctx = this.mapLayer.getContext('2d');
+    const background = ctx.createLinearGradient(0, 0, width, height);
+    background.addColorStop(0, '#10242c'); background.addColorStop(1, '#0a171f');
+    ctx.fillStyle = background; ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = 'rgba(115,155,165,.09)'; ctx.lineWidth = 1;
+    for (let x = 0; x <= width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
+    for (let y = 0; y <= height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
+    ctx.strokeStyle = '#3e5965'; ctx.lineWidth = 3; ctx.strokeRect(1.5, 1.5, width - 3, height - 3);
+    for (const wall of snapshot.walls || []) {
+      ctx.fillStyle = '#263b46'; ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+      ctx.fillStyle = '#38525d'; ctx.fillRect(wall.x + 2, wall.y + 2, wall.w - 4, 3);
+      ctx.strokeStyle = '#111e25'; ctx.lineWidth = 2; ctx.strokeRect(wall.x + 1, wall.y + 1, wall.w - 2, wall.h - 2);
+    }
   }
 
   draw(now) {
@@ -104,19 +131,8 @@ export class ArenaRenderer {
     ctx.fillStyle = '#0b171d';
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
-    const background = ctx.createLinearGradient(0, 0, width, height);
-    background.addColorStop(0, '#10242c'); background.addColorStop(1, '#0a171f');
-    ctx.fillStyle = background; ctx.fillRect(0, 0, width, height);
-    ctx.strokeStyle = 'rgba(115,155,165,.09)'; ctx.lineWidth = 1;
-    for (let x = 0; x <= width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke(); }
-    for (let y = 0; y <= height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke(); }
-    ctx.strokeStyle = '#3e5965'; ctx.lineWidth = 3; ctx.strokeRect(1.5, 1.5, width - 3, height - 3);
-
-    for (const wall of snapshot.walls || []) {
-      ctx.fillStyle = '#263b46'; ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
-      ctx.fillStyle = '#38525d'; ctx.fillRect(wall.x + 2, wall.y + 2, wall.w - 4, 3);
-      ctx.strokeStyle = '#111e25'; ctx.lineWidth = 2; ctx.strokeRect(wall.x + 1, wall.y + 1, wall.w - 2, wall.h - 2);
-    }
+    this.buildMapLayer(snapshot);
+    ctx.drawImage(this.mapLayer, 0, 0);
     for (const bullet of snapshot.bullets || []) {
       const point = this.position(bullet, alpha);
       ctx.strokeStyle = 'rgba(255,207,117,.45)'; ctx.lineWidth = 3;

@@ -66,7 +66,8 @@ public:
     std::vector<Tank> tanks;
     std::vector<Bullet> bullets;
     std::vector<Wall> walls;
-    std::vector<json> events, snapshots;
+    std::vector<json> events;
+    std::vector<std::string> snapshots;
     int frame_id = 1, bullet_sequence = 0;
     std::string status = "waiting";
     double time_left = 90.0;

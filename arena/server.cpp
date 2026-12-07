@@ -413,7 +413,11 @@ json ArenaServer::roster_payload() const {
 }
 
 json ArenaServer::viewer_snapshot() const {
-    auto snapshot = engine.snapshot();
+    return viewer_snapshot(engine.snapshot());
+}
+
+json ArenaServer::viewer_snapshot(const json &base) const {
+    auto snapshot = base;
     const auto roster = roster_payload();
     snapshot["roster"] = roster["players"];
     snapshot["active_players"] = roster["active"];
@@ -536,6 +540,10 @@ void ArenaServer::send_text(handle handle, const std::string &message, bool stat
 }
 
 void ArenaServer::publish(const json &snapshot) {
+    const bool has_viewer = std::any_of(peers.begin(), peers.end(), [](const auto &entry) {
+        return entry.second.role == Role::VIEWER;
+    });
+    if (!has_viewer) return;
     const std::string encoded = snapshot.dump();  // Serialize once for every viewer.
     for (const auto &[handle, peer] : peers) {
         if (peer.role == Role::VIEWER) send_text(handle, encoded, true);
@@ -804,6 +812,7 @@ void ArenaServer::save_replay() {
 
 void ArenaServer::tick() {
     const auto now = std::chrono::steady_clock::now();
+    json current;
     if (engine.status == "ended") {
         save_replay();
         if (!restart_pending) {
@@ -821,7 +830,7 @@ void ArenaServer::tick() {
         if (broadcast_started) {
             const int frame = engine.frame_id;
             auto actions = inbox[frame]; inbox.clear();
-            engine.step(actions);
+            current = engine.step(actions);
             save_replay();
         }
         for (const auto &[name, handle] : ai_handles) {
@@ -835,7 +844,7 @@ void ArenaServer::tick() {
     } else {
         broadcast_started = false;
     }
-    publish(viewer_snapshot());
+    publish(current.is_null() ? viewer_snapshot() : viewer_snapshot(current));
     schedule_tick();
 }
 

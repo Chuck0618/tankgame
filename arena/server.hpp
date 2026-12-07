@@ -71,6 +71,7 @@ private:
     bool update_roster(const json &body, std::string &error);
     json roster_payload() const;
     json viewer_snapshot() const;
+    json viewer_snapshot(const json &base) const;
     void reset_match();
     void sync_ai_registrations();
     bool selected_clients_ready() const;

@@ -473,7 +473,7 @@ json Engine::step(const std::unordered_map<std::string, json> &actions) {
     move_bullets(); collide_tanks();
     time_left = std::max(0.0, time_left - dt); ++frame_id;
     if (time_left <= 0 || living_players() <= 1) finish(time_left <= 0 ? "time" : "elimination");
-    auto current = snapshot(); snapshots.push_back(current); return current;
+    auto current = snapshot(); snapshots.push_back(current.dump()); return current;
 }
 
 void Engine::finish(const std::string &reason) {
@@ -544,7 +544,9 @@ json Engine::replay() const {
                 {"fortress_cooldown", config.fortress_cooldown},
                 {"fortress_final_cooldown", config.fortress_final_cooldown},
                 {"fortress_turn_rate", config.fortress_turn_rate}};
+    json frames = json::array();
+    for (const auto &encoded : snapshots) frames.push_back(json::parse(encoded));
     return {{"format", "tank-arena-replay-v1"}, {"config", std::move(cfg)},
-            {"names", names}, {"result", match_result}, {"snapshots", snapshots}};
+            {"names", names}, {"result", match_result}, {"snapshots", std::move(frames)}};
 }
 }
