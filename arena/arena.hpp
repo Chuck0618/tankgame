@@ -77,6 +77,7 @@ private:
     void add_fortress();
     void update_fortress();
     void fire_fortress(Tank &fortress, Tank &target);
+    double current_fortress_cooldown() const;
     void spawn_bullet(Tank &tank, double angle, bool ignore_walls);
     int living_players() const;
     std::mt19937 rng;

@@ -328,5 +328,20 @@ int main() {
         for (const auto &standing : e.match_result["standings"])
             assert(standing["points"] == 0 && standing["placement"].is_null());
     }
+    {
+        GameConfig cfg = test_config(); cfg.match_seconds = 100;
+        cfg.fortress_enabled = true; cfg.fortress_cooldown = 4.0;
+        Engine e(cfg, {"A", "B"});
+        auto duration = [&]() {
+            const auto snap = e.snapshot();
+            for (const auto &tank : snap["tanks"]) {
+                if (tank["fortress"]) return tank["cooldown_duration"].get<double>();
+            }
+            return 0.0;
+        };
+        e.time_left = 100; assert(std::abs(duration() - 4.0) < .001);
+        e.time_left = 50; assert(std::abs(duration() - 2.5) < .001);
+        e.time_left = 0; assert(std::abs(duration() - 1.0) < .001);
+    }
     std::cout << "C++ engine tests passed\n";
 }

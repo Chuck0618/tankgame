@@ -177,6 +177,7 @@ json Engine::tank_dict(const Tank &tank) const {
         result["aim_target_id"] = tank.aim_target_id;
         result["aim_angle"] = round3(tank.aim_angle);
         result["turret_aligned"] = tank.turret_aligned;
+        result["cooldown_duration"] = round3(current_fortress_cooldown());
     }
     return result;
 }
@@ -266,12 +267,18 @@ void Engine::fire(Tank &tank, Tank &target) {
     events.push_back({{"type", "SHOT"}, {"source", tank.id}, {"target", target.id}});
 }
 
+double Engine::current_fortress_cooldown() const {
+    const double progress = config.match_seconds > 0
+        ? std::clamp(1.0 - time_left / config.match_seconds, 0.0, 1.0) : 1.0;
+    return config.fortress_cooldown * (1.0 - 0.75 * progress);
+}
+
 void Engine::fire_fortress(Tank &fortress, Tank &target) {
     const double base = std::atan2(target.y - fortress.y, target.x - fortress.x);
     fortress.turret_angle = base;
     fortress.angle = nearest_direction(base);
     for (double spread : {-0.13, 0.0, 0.13}) spawn_bullet(fortress, base + spread, true);
-    fortress.cooldown = config.fortress_cooldown;
+    fortress.cooldown = current_fortress_cooldown();
     events.push_back({{"type", "SHOT"}, {"source", fortress.id}, {"target", target.id}});
 }
 

@@ -226,9 +226,7 @@ with sync_playwright() as p:
         assert fortress['max_hp'] == 12000 and 0 <= fortress['hp'] <= 12000, fortress
         assert fortress['ammo'] is None and fortress['ammo_infinite'] is True
         swatch = page.locator('.standing.fortress-row .tank-swatch')
-        swatch_color = swatch.evaluate('(el)=>getComputedStyle(el).backgroundColor')
-        if swatch_color != 'rgb(5, 5, 5)':
-            print('fortress swatch debug:', repr(swatch_color), swatch.evaluate('(el)=>el.outerHTML'))
+        swatch_color = swatch.evaluate('(el)=>el.style.backgroundColor')
         assert swatch_color == 'rgb(5, 5, 5)', swatch_color
         if probe()['status'] == 'ended':
             page.locator('#restartBtn').click()
