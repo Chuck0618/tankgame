@@ -278,22 +278,21 @@ void Engine::fire_fortress(Tank &fortress, Tank &target) {
 void Engine::update_fortress() {
     auto fort = by_id("FORT");
     if (!fort || !fort->alive) return;
-    // Prefer the lowest observed attack rate (accepted player shots divided by
-    // elapsed match seconds). Idle time is only the tie-breaker.
-    const double elapsed = std::max(1.0, config.match_seconds - time_left);
-    Tank *target = nullptr;
-    double target_rate = 0.0;
-    for (auto &candidate : tanks) {
-        if (candidate.fortress || !candidate.alive) continue;
-        const double rate = candidate.shots_fired / elapsed;
-        if (!target || rate < target_rate - 1e-9 ||
-            (std::abs(rate - target_rate) <= 1e-9 && candidate.idle_seconds > target->idle_seconds)) {
-            target = &candidate;
-            target_rate = rate;
+    Tank *target = by_id(fort->aim_target_id);
+    if (!target || target->fortress || !target->alive) {
+        std::vector<Tank *> candidates;
+        for (auto &candidate : tanks) {
+            if (!candidate.fortress && candidate.alive) candidates.push_back(&candidate);
         }
+        if (candidates.empty()) {
+            fort->turret_aligned = false;
+            fort->aim_target_id.clear();
+            return;
+        }
+        std::uniform_int_distribution<size_t> pick(0, candidates.size() - 1);
+        target = candidates[pick(rng)];
+        fort->aim_target_id = target->id;  // Keep this random target until the shot completes.
     }
-    if (!target) { fort->turret_aligned = false; fort->aim_target_id.clear(); return; }
-    fort->aim_target_id = target->id;
 
     fort->aim_angle = std::atan2(target->y - fort->y, target->x - fort->x);
     const double delta = std::remainder(fort->aim_angle - fort->turret_angle,
@@ -308,7 +307,10 @@ void Engine::update_fortress() {
     }
     fort->angle = nearest_direction(fort->turret_angle);
     // Rotation continues during cooldown, but alignment alone never fires.
-    if (fort->turret_aligned && fort->cooldown <= 0) fire_fortress(*fort, *target);
+    if (fort->turret_aligned && fort->cooldown <= 0) {
+        fire_fortress(*fort, *target);
+        fort->aim_target_id.clear();  // Next attack cycle chooses a fresh random target.
+    }
 }
 
 bool Engine::point_blocked(double x, double y, double radius) const {

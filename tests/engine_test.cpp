@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <set>
 
 using namespace arena;
 
@@ -184,6 +185,7 @@ int main() {
         auto *fort = e.by_id("FORT");
         fort->turret_angle = fort->aim_angle = std::acos(-1.0);  // Facing west, target is east.
         fort->angle = "W";
+        fort->aim_target_id = "T1";  // Hold one target to test rotation independently of random selection.
         e.step({});
         assert(fort->aim_target_id == "T1");
         assert(!fort->turret_aligned && e.bullets.empty());
@@ -201,6 +203,7 @@ int main() {
             }
         }
         assert(fired && e.bullets.size() == 3);
+        assert(fort->aim_target_id.empty());  // A completed shot releases the target for a new random draw.
         for (const auto &bullet : e.bullets) assert(bullet.ignore_walls && bullet.owner_id == "FORT");
         assert(fort->hp == cfg.fortress_hp);
         const auto replay = e.replay();
@@ -212,18 +215,20 @@ int main() {
     {
         GameConfig cfg = test_config(); cfg.fortress_enabled = true; cfg.wall_damage_rate = 0;
         Engine e(cfg, {"A", "B", "C", "D"}); e.status = "running";
-        e.time_left = e.config.match_seconds - 10;
-        e.tanks[0].x = 100; e.tanks[0].y = 100; e.tanks[0].shots_fired = 4; e.tanks[0].idle_seconds = 50;
-        e.tanks[1].x = 800; e.tanks[1].y = 100; e.tanks[1].shots_fired = 1; e.tanks[1].idle_seconds = 2;
-        e.tanks[2].x = 100; e.tanks[2].y = 500; e.tanks[2].shots_fired = 2;
-        e.tanks[3].x = 800; e.tanks[3].y = 500; e.tanks[3].shots_fired = 3;
-        e.step({});
-        assert(e.by_id("FORT")->aim_target_id == "T2");  // 0.1 shots/s is slower than 0.4 despite less idle time.
-        e.tanks[1].shots_fired = 4;
-        e.step({});
-        assert(e.by_id("FORT")->aim_target_id == "T3");  // Re-evaluate when another player becomes slower.
-        assert(e.snapshot()["tanks"][2]["shots_fired"] == 2);
-        assert(e.snapshot()["tanks"][2]["attack_rate"].is_number());
+        e.tanks[0].x = 100; e.tanks[0].y = 100; e.tanks[0].shots_fired = 100;
+        e.tanks[1].x = 800; e.tanks[1].y = 100; e.tanks[1].shots_fired = 0;
+        e.tanks[2].x = 100; e.tanks[2].y = 500; e.tanks[2].shots_fired = 50;
+        e.tanks[3].x = 800; e.tanks[3].y = 500; e.tanks[3].shots_fired = 1;
+        auto *fort = e.by_id("FORT"); fort->cooldown = 999;
+        std::set<std::string> targets;
+        for (int i = 0; i < 120; ++i) {
+            fort->aim_target_id.clear();
+            e.step({});
+            assert(!fort->aim_target_id.empty());
+            targets.insert(fort->aim_target_id);
+        }
+        assert(targets == std::set<std::string>({"T1", "T2", "T3", "T4"}));
+        assert(e.snapshot()["tanks"][0]["attack_rate"].is_number());
     }
     {
         GameConfig cfg = test_config(100, 2000); cfg.fortress_enabled = true; cfg.wall_damage_rate = 0;
