@@ -1,64 +1,126 @@
-# Prompts for external AI models
+# Strategy-writing guide for Tank Arena
 
-Use the following prompt verbatim when asking another model for a Tank Arena strategy. It asks for a complete Python strategy file, not transport code.
+This document is for writing or reviewing a Python `decide(state)` function. It explains the input, the required output, and the details that most often cause strategy bugs.
 
-## Strategy-generation prompt
+## 1. Required function shape
 
-```text
-You are writing a strategy module for a real-time, top-down tank arena. Return ONLY one complete Python source file. Do not use Markdown fences and do not include an explanation.
-
-The host already handles WebSocket transport, registration, frame IDs, reconnection, validation, and process isolation. Do not write networking, HTTP, subprocess, file-I/O, or process-management code.
-
-Required public entry point:
-
-def decide(state: dict) -> dict:
-    ...
-
-Return exactly one action dictionary with this shape:
-{
-    "move": "N" | "NE" | "E" | "SE" | "S" | "SW" | "W" | "NW" | "STAY",
-    "fire": bool,
-    "target_id": str | None
-}
-
-Rules for your code:
-1. Use only Python's standard library. Keep execution fast and bounded. No infinite loops, sleeping, blocking, threads, eval, exec, imports of client transport, or mutation of the input state.
-2. Handle an empty enemy list, missing optional fields, a dead player, and cooldown not ready. In those cases degrade to STAY and do not fire.
-3. Never fire unless an enemy is alive, its ID is known, and state["me"]["cooldown_ready"] is true.
-4. Use only information in state. Do not use hidden global state from another module.
-5. Include concise comments explaining the strategy and a short docstring.
-
-Coordinate system and state:
-- Origin is the upper-left. X increases rightward; Y increases downward.
-- Map size: state["map_width"], state["map_height"].
-- state["frame_id"] is an integer. state["time_left"] is in seconds.
-- state["me"] contains id, name, x, y, hp, max_hp, angle, turret_angle, alive, cooldown_ready, kills, deaths, last_action, last_fire, ammo, ammo_infinite, wall_touching, fortress, and idle_seconds. `angle` is the compatible eight-way label; `turret_angle` is the exact firing bearing in radians.
-- state["enemies"] is a list with those tank fields plus alive and distance. distance is the Euclidean distance from me; do not recompute it. An enemy with fortress=true is the optional engine-controlled central fortress, with high HP and unlimited ammunition.
-- state["bullets"] contains id, x, y, vx, vy, owner_id, and ignore_walls. vx/vy are pixels per second. Use relative position and velocity to estimate closest approach when dodging. A fortress bullet with ignore_walls=true can cross interior walls. Never select fortress=true as an attack target, use closest-approach evasion for bullets whose owner_id is FORT, and avoid its lethal body-collision range by moving away when nearby.
-- state["walls"] contains non-overlapping rectangles with x, y, w, h. Walls are randomized on every reset. The server handles collision and wall sliding; your strategy may still avoid visible walls.
-- Directions: N=(0,-1), NE=(1,-1), E=(1,0), SE=(1,1), S=(0,1), SW=(-1,1), W=(-1,0), NW=(-1,-1), STAY=(0,0). Diagonal speed is normalized by the engine.
-
-Write a robust strategy that selects a living target, moves intentionally, attempts to dodge bullets whose closest approach is near me, and fires only when legal. Unless the requested style is deliberately offensive, use state["walls"], map dimensions, and me["wall_touching"] to avoid wall-proximity damage: move normally while wall_touching is false and prioritize leaving the area only when it becomes true, without mutating state. An explicitly aggressive strategy may intentionally ignore wall damage; document that choice. Regardless of damage style, avoid firing through a wall that geometrically blocks the direct shot: prefer a reachable lateral position that restores line of sight instead of wasting ammunition. Prefer clear, testable code over a long or clever implementation. Return only the complete Python file.
+```python
+def decide(state):
+    return {
+        "move": "STAY",
+        "fire": False,
+        "target_id": None,
+    }
 ```
 
-## Review or repair prompt
+- `state` is a deep-copied JSON-compatible dictionary supplied on every authoritative tick.
+- `move` must be one of `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`, or `STAY`.
+- `fire` must be a real Boolean (`True` or `False`).
+- `target_id` is a tank ID such as `"T2"`, or `None` when no shot is intended.
+- Keep the function deterministic if you need reproducible behavior. `math` and `random` are available; other imports are unnecessary.
+- Do not use network calls, subprocesses, threads, files, `eval`, or `exec` in a strategy. The client compiles and runs your function in its own process, but simple, pure decisions are easier to test and safer to deploy.
 
-Use this after receiving code, especially if a runtime error occurs:
+The client caches code by its SHA-256 digest. Editing a strategy changes it on the next save; you do not need to restart the engine.
 
-```text
-Review the attached Tank Arena strategy file. Return ONLY a complete corrected Python source file, with no Markdown and no explanation.
+## 2. What is in `state`
 
-It must retain a callable `decide(state: dict) -> dict` entry point and return {"move": ..., "fire": ..., "target_id": ...}. It must use only the standard library, must not mutate state, and must not perform network, file, process, or blocking operations.
+Always use `state.get("field", default)` when a field may be absent. See `docs/PROTOCOL.md` for the full table.
 
-Check every field access, empty enemy lists, dead targets, cooldown handling, division by zero, diagonal directions, and closest-approach calculations. Fix all syntax and runtime risks while preserving the intended strategy. Return only the complete file.
+| Field | Contains | Practical use |
+| --- | --- | --- |
+| `frame_id` | Current tick | Must match the reply's frame. |
+| `time_left` | Seconds left in the match | Time-pressure decisions. |
+| `map_width`, `map_height` | Arena size | Boundary avoidance. |
+| `me` | Your complete tank state | Position, HP, cooldown, ammo, recoil, wall contact. |
+| `enemies` | Living opponents and visible hazards | Target selection, distances, hazard filtering. |
+| `bullets` | Every active bullet | Dodge prediction and trajectory analysis. |
+| `walls` | Solid wall rectangles | Collision and line-of-sight checks. |
+| `ghosts` | Every enabled ghost and its phase | Avoid solid ghost contact; do not treat ghosts as targets. |
+
+Your tank is in `me`, not in `enemies`. Ordinary opponents have `fortress: false` or no fortress flag. The fortress has `fortress: true`; ghosts additionally have `ghost: true`.
+
+## 3. Ghost-specific rules
+
+`state["ghosts"]` is always a list. It can be empty. Every ghost has an ID, position, `phase`, `alpha`, `speed`, `damage`, `collision_range`, and `phase_left`.
+
+- `hidden`: invisible and harmless.
+- `fade_in`: becoming visible, but still harmless.
+- `solid`: visible and dangerous on contact.
+- `fade_out`: disappearing; damage stops after it becomes hidden.
+
+Only `phase == "solid"` permits contact damage. `alpha` only affects rendering and should not be used as a damage test. Ghosts are immune to bullets, so firing at them is a waste of ammunition. `damage` is the HP removed by contact, not a recommendation to attack.
+
+```python
+solid_ghosts = [g for g in state.get("ghosts", [])
+                if g.get("enabled") and g.get("phase") == "solid"]
 ```
 
-## Install the returned file
+The same visible ghost also appears in `enemies` with `fortress: true`, `ghost: true`, and `distance`. Use the top-level `ghosts` array when you need lifecycle or damage information.
 
-Save the returned source as, for example, `strategies/gpt.py`. Run it in a separate process:
+## 4. A reliable decision order
 
-```bash
-python -m clients.mock --name GPT --module /absolute/path/to/strategies/gpt.py
+1. **Survive first.** If `me.hp` is low, avoid contact and walls before attacking.
+2. **Dodge bullets.** Predict closest approach using each bullet's position and velocity.
+3. **Avoid solid ghosts.** Do not enter the ghost's collision range. Move away from the nearest solid ghost if it is close.
+4. **Choose a reachable target.** Filter out `fortress` and `ghost`, then select the closest living ordinary opponent.
+5. **Check line of sight and cooldown.** Do not fire through a wall or while `cooldown_ready` is false.
+6. **Move with a purpose.** Chase, retreat, orbit, or hold according to the selected strategy rather than alternating randomly at every tick.
+
+## 5. Minimal complete example
+
+```python
+import math
+
+
+def dist(a, b):
+    return math.hypot(a["x"] - b["x"], a["y"] - b["y"])
+
+
+def decide(state):
+    me = state["me"]
+
+    # The ghost is a hazard, not an attack target.
+    hazards = [g for g in state.get("ghosts", [])
+               if g.get("phase") == "solid"]
+    if hazards:
+        ghost = min(hazards, key=lambda g: dist(me, g))
+        if dist(me, ghost) <= ghost["collision_range"] + 15:
+            dx = me["x"] - ghost["x"]
+            dy = me["y"] - ghost["y"]
+            if abs(dx) > abs(dy):
+                return {"move": "W" if dx > 0 else "E", "fire": False}
+            return {"move": "N" if dy > 0 else "S", "fire": False}
+
+    enemies = [e for e in state.get("enemies", [])
+               if not e.get("fortress") and not e.get("ghost")]
+    if not enemies:
+        return {"move": "STAY", "fire": False}
+
+    target = min(enemies, key=lambda e: e["distance"])
+    if me.get("cooldown_ready", False) and target["distance"] < 320:
+        return {"move": "STAY", "fire": True, "target_id": target["id"]}
+
+    return {"move": "STAY", "fire": False}
 ```
 
-Use a different file and roster name for each model. The name must match one of the server's `--names` entries. If custom code raises an exception, that client logs the error and sends a safe fallback; the authoritative engine and all other AI processes continue running.
+## 6. Testing and review checklist
+
+Before saving a strategy, check:
+
+- Does the function return all three keys (`move`, `fire`, `target_id`) on every path?
+- Is `fire` Boolean, and is `target_id` valid whenever it is used?
+- Are ghosts excluded from ordinary targets?
+- Is damage avoidance restricted to `solid` ghosts?
+- Are fortress and ghost hazards excluded from rankings and player counts?
+- Are bullets evaluated using closest approach, not just their current position?
+- Does the strategy handle no enemies, no bullets, low HP, empty ammo, and a ghost-free state?
+- Does it handle maps with walls, boundaries, and wall-contact damage?
+- Are there no file, network, process, or thread side effects?
+
+## 7. Prompt for generating a new strategy
+
+Use this prompt when asking an AI to write or modify a strategy:
+
+> Write a pure Python `decide(state)` for Tank Arena. Return `move`, `fire`, and `target_id` on every path. Use `state.get` for optional fields. Filter out `fortress` and `ghost` from attack targets. Ghosts are bullet-immune and only matter when `phase == "solid"`; move away from their `collision_range` instead of shooting them. Add bullet-dodging using predicted closest approach, wall and boundary avoidance, cooldown and line-of-sight checks, and a reachable nearest ordinary target. Include a short comment for each rule and a test checklist for empty enemies, no bullets, low HP, solid ghosts, and blocked shots.
+
+When reviewing generated code, test it against a state containing two ordinary opponents, a fortress, one `solid` ghost, one hidden ghost, several bullets, and a wall. This catches most incorrect assumptions about the interface.

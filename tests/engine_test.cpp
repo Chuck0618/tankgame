@@ -451,5 +451,27 @@ int main() {
         e.config.ghost_count = 0; e.sync_ghost();
         assert(e.ghosts.empty() && e.snapshot()["ghosts"].empty());
     }
+    {
+        GameConfig cfg = test_config(100); cfg.ghost_count = 2; cfg.ghost_solid_seconds = 100;
+        Engine e(cfg, {"A", "B"});
+        e.ghosts[0].phase = "solid";
+        auto state = e.state_for("T1");
+        assert(state["ghosts"].is_array() && state["ghosts"].size() == 2);
+        for (const auto &ghost : state["ghosts"]) {
+            assert(ghost["enabled"] == true);
+            assert(ghost.contains("id") && ghost.contains("phase") && ghost.contains("alpha"));
+            assert(ghost.contains("speed") && ghost.contains("damage") && ghost.contains("collision_range"));
+            assert(ghost.contains("phase_left"));
+            assert(ghost["damage"] == 300 && ghost["speed"] == 45.0);
+        }
+        bool found_hazard = false;
+        for (const auto &enemy : state["enemies"]) {
+            if (enemy["id"] == "GHOST1") {
+                found_hazard = true;
+                assert(enemy["fortress"] == true && enemy["ghost"] == true && enemy.contains("distance"));
+            }
+        }
+        assert(found_hazard);
+    }
     std::cout << "C++ engine tests passed\n";
 }

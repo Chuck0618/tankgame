@@ -488,7 +488,41 @@ For a standby carrier, `tank_id` is `null` and `active` is `false`. Entry-list c
 
 ### State delivery: `STATE_UPDATE`
 
-Each tick includes the global frame, map, own tank, living enemies with precomputed distance, all bullets, and all walls. See the state-field section above for the complete object semantics.
+Each tick includes the global frame, map, own tank, living enemies with precomputed distance, all bullets, all walls, and the ghost array. See `docs/PROTOCOL.md` for the complete field reference and a modifiable strategy example.
+
+Important fields for strategy code:
+
+- `me`: your tank's position, HP, exact turret bearing, cooldown, ammunition, `wall_touching`, and recoil vector (`knockback_x`, `knockback_y`, `knockback_left`).
+- `enemies`: living ordinary players and visible hazards with `distance`. Fortress entries have `fortress: true`; ghosts additionally have `ghost: true`. Filter both out of ordinary attack selection.
+- `bullets`: each bullet's position, `vx`/`vy`, owner, and `ignore_walls`. Use predicted closest approach when dodging.
+- `walls`: solid `{x,y,w,h}` rectangles for collision and line-of-sight checks.
+- `ghosts`: every enabled ghost's ID, position, `phase`, `alpha`, `speed`, `damage`, `collision_range`, and `phase_left`.
+
+The ghost phases are `hidden`, `fade_in`, `solid`, and `fade_out`. Only `solid` permits contact damage. `alpha` controls opacity only. Ghosts are immune to bullets and must not be selected as ordinary attack targets. `collision_range` is an axis-aligned threshold: the engine compares `abs(dx)` and `abs(dy)` separately. `phase_left` is the number of seconds to the next transition.
+
+A small decision template is:
+
+```python
+def decide(state):
+    me = state["me"]
+    dangerous = [g for g in state.get("ghosts", []) if g.get("phase") == "solid"]
+    if dangerous:
+        ghost = min(dangerous, key=lambda g: (me["x"]-g["x"])**2 + (me["y"]-g["y"])**2)
+        distance = ((me["x"]-ghost["x"])**2 + (me["y"]-ghost["y"])**2) ** 0.5
+        if distance <= ghost["collision_range"] + 15:
+            dx, dy = me["x"] - ghost["x"], me["y"] - ghost["y"]
+            if abs(dx) > abs(dy):
+                return {"move": "W" if dx > 0 else "E", "fire": False}
+            return {"move": "N" if dy > 0 else "S", "fire": False}
+    enemies = [e for e in state.get("enemies", []) if not e.get("fortress") and not e.get("ghost")]
+    if enemies:
+        target = min(enemies, key=lambda e: e["distance"])
+        if me.get("cooldown_ready", False) and target["distance"] < 300:
+            return {"move": "STAY", "fire": True, "target_id": target["id"]}
+    return {"move": "STAY", "fire": False}
+```
+
+Use `state.get("ghosts", [])` so the strategy also works when ghosts are disabled or absent. `docs/PROMPTS.md` adds testing and review checklists for new strategies.
 
 ### Action reply: `ACTION_REPLY`
 
