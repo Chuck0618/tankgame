@@ -38,7 +38,7 @@ void PersistentStats::save() const {
     write_atomic("data/history.json", history);
 }
 
-void PersistentStats::record_match(const Engine &engine) {
+void PersistentStats::record_match(const Engine &engine, long long replay_id) {
     if (engine.status != "ended" || !engine.match_result.is_object()) return;
     const std::string winner = engine.match_result.contains("winner_id") && engine.match_result["winner_id"].is_string()
         ? engine.match_result["winner_id"].get<std::string>() : "";
@@ -82,6 +82,7 @@ void PersistentStats::record_match(const Engine &engine) {
         {"duration_seconds", round((engine.config.match_seconds - engine.time_left) * 100.0) / 100.0},
         {"players", std::move(participants)},
     };
+    if (replay_id > 0) record["replay_id"] = replay_id;
     history.insert(history.begin(), std::move(record));
     if (history.size() > 30) history.erase(history.begin() + 30, history.end());
     save();

@@ -35,7 +35,10 @@ export class ArenaRenderer {
     if (this.current) {
       this.interval = clamp(now - this.receivedAt, 25, 200);
       this.previous = this.current;
-      this.previousEntities = new Map([...this.previous.tanks, ...this.previous.bullets].map(entity => [entity.id, entity]));
+      this.previousEntities = new Map([
+        ...(this.previous.tanks || []), ...(this.previous.bullets || []),
+        ...(this.previous.ghosts || []),
+      ].map(entity => [entity.id, entity]));
     } else {
       this.previous = snapshot;
       this.previousEntities = new Map();
@@ -49,7 +52,7 @@ export class ArenaRenderer {
     const now = performance.now();
     for (const event of events) {
       this.seenEffects.add(event.type);
-      let x, y, color = event.type === 'WALL_HIT' ? '#a9c5d0' : '#ff8054';
+      let x, y, color = event.type === 'WALL_HIT' ? '#a9c5d0' : event.type === 'GHOST_HIT' ? '#f4f8f8' : '#ff8054';
       // The engine supplies the actual collision point for wall impacts.
       if (Number.isFinite(event.x) && Number.isFinite(event.y)) {
         x = event.x; y = event.y;
@@ -140,6 +143,7 @@ export class ArenaRenderer {
       ctx.fillStyle = '#ffe2a1'; ctx.beginPath(); ctx.arc(point.x, point.y, 4, 0, Math.PI * 2); ctx.fill();
     }
     snapshot.tanks.forEach((tank, index) => this.drawTank(tank, index, alpha));
+    for (const ghost of snapshot.ghosts || []) this.drawGhost(ghost, alpha);
     this.effects = this.effects.filter(effect => now - effect.start < effect.duration);
     for (const effect of this.effects) {
       const t = (now - effect.start) / effect.duration;
@@ -147,6 +151,30 @@ export class ArenaRenderer {
       ctx.fillStyle = effect.color;
       ctx.beginPath(); ctx.arc(effect.x + effect.vx * t, effect.y + effect.vy * t, effect.size * (1 - t * .4), 0, Math.PI * 2); ctx.fill();
     }
+    ctx.globalAlpha = 1;
+  }
+
+  drawGhost(ghost, alpha) {
+    if (!ghost.enabled || ghost.alpha <= 0.001) return;
+    const ctx = this.ctx;
+    const point = this.position(ghost, alpha);
+    const opacity = Math.max(0, Math.min(1, ghost.alpha));
+    ctx.save();
+    ctx.globalAlpha = opacity;
+    ctx.translate(point.x, point.y);
+    ctx.shadowColor = 'rgba(240,250,255,.55)'; ctx.shadowBlur = 14;
+    ctx.fillStyle = '#f4f8f8';
+    ctx.beginPath(); ctx.arc(0, -5, 14, Math.PI, 0);
+    ctx.lineTo(14, 11); ctx.lineTo(8, 7); ctx.lineTo(3, 14); ctx.lineTo(-3, 8);
+    ctx.lineTo(-8, 13); ctx.lineTo(-14, 8); ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#c8d8df'; ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.fillStyle = '#26353e';
+    ctx.beginPath(); ctx.arc(-5, -5, 2, 0, Math.PI * 2); ctx.arc(5, -5, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = opacity * .85;
+    ctx.textAlign = 'center'; ctx.font = '600 9px "Open Sans", sans-serif';
+    ctx.fillStyle = '#f4f8f8'; ctx.fillText(`WHITE GHOST · ${ghost.phase.replace('_', ' ').toUpperCase()}`, 0, -27);
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 

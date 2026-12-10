@@ -15,5 +15,15 @@
   "tank_speed": 125.0,
   "tick_ms": 50,
   "wall_damage_range": 2.0,
-  "wall_damage_rate": 5.0
+  "wall_damage_rate": 5.0,
+  "bullet_knockback": 6.0,
+  "ghost_count": 1,
+  "ghost_speed": 45.0,
+  "ghost_damage": 300.0,
+  "ghost_fade_seconds": 1.5,
+  "ghost_solid_seconds": 6.0,
+  "ghost_hidden_min_seconds": 8.0,
+  "ghost_hidden_max_seconds": 15.0,
+  "ghost_collision_range": 32.0,
+  "ghost_hit_cooldown": 1.0
 }

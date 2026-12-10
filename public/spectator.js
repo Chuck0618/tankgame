@@ -138,7 +138,7 @@ function renderArchive() {
   const historyBody = $('historyBody'); historyBody.replaceChildren();
   if (!rankingsData.history?.length) {
     const row = document.createElement('tr');
-    const cell = document.createElement('td'); cell.colSpan = 7; cell.textContent = 'No completed matches have been archived yet.'; row.append(cell); historyBody.append(row);
+    const cell = document.createElement('td'); cell.colSpan = 8; cell.textContent = 'No completed matches have been archived yet.'; row.append(cell); historyBody.append(row);
   }
   for (const match of rankingsData.history || []) {
     const row = document.createElement('tr');
@@ -148,6 +148,14 @@ function renderArchive() {
     const values = [historyTime(match.ended_at), match.winner_name || 'Draw', match.reason,
       `${players.length}: ${players.map(player => player.name).join(', ')}`, awards, match.frames, `${Number(match.duration_seconds).toFixed(1)}s`];
     for (const value of values) { const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell); }
+    const replayCell = document.createElement('td');
+    if (match.replay_available && match.replay_id) {
+      const link = document.createElement('a'); link.className = 'history-entry-link';
+      link.href = `/history?id=${encodeURIComponent(match.replay_id)}`; link.textContent = 'Play ↗';
+      link.setAttribute('aria-label', `Play replay: ${match.winner_name || 'draw'}, ${historyTime(match.ended_at)}`);
+      replayCell.append(link);
+    } else replayCell.textContent = '—';
+    row.append(replayCell);
     historyBody.append(row);
   }
 }
@@ -257,6 +265,7 @@ window.__arenaProbe = () => ({ready: Boolean(window.__ARENA_READY__), status: la
   activeEffects: [...new Set(renderer.effects.map(effect => effect.kind))],
   walls: latest?.walls || [], tanks: latest?.tanks || [], rankings: rankingsData.players,
   result: latest?.result || null,
+  ghosts: latest?.ghosts || [],
   history: rankingsData.history || [],
   muted: audio.muted, musicPlaying: audio.isMusicPlaying(), musicStep: audio.step,
   musicVolume: audio.musicVolume, effectsVolume: audio.effectsVolume,

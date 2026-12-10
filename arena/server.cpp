@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <limits>
 
 namespace fs = std::filesystem;
 namespace arena {
@@ -74,9 +75,53 @@ ArenaServer::ArenaServer(Engine engine_, std::string public_root_, bool auto_sta
     load_roster();
     load_strategies();
     load_match_settings();
+    load_replay_catalog();
     // Match settings can enable the fortress, whose center clearance must be
     // part of map generation rather than an after-the-fact placement.
     reset_match();
+}
+
+void ArenaServer::load_replay_catalog() {
+    replay_ids.clear();
+    if (!fs::exists("replays")) return;
+    for (const auto &entry : fs::directory_iterator("replays")) {
+        if (!entry.is_regular_file()) continue;
+        const std::string name = entry.path().filename().string();
+        if (name.rfind("replay-", 0) != 0 || !ends_with(name, ".json")) continue;
+        const std::string digits = name.substr(7, name.size() - 12);
+        if (digits.empty() || !std::all_of(digits.begin(), digits.end(), [](unsigned char c) { return std::isdigit(c); })) continue;
+        try { replay_ids.insert(std::stoll(digits)); } catch (...) { /* Ignore malformed replay names. */ }
+    }
+}
+
+long long ArenaServer::find_replay_id(const json &record) const {
+    if (record.contains("replay_id") && record["replay_id"].is_number()) {
+        const long long id = record["replay_id"].get<long long>();
+        return replay_ids.count(id) ? id : 0;
+    }
+    const long long ended = record.value("ended_at", 0LL);
+    if (ended <= 0 || replay_ids.empty()) return 0;
+    long long best = 0, best_diff = std::numeric_limits<long long>::max();
+    auto consider = [&](long long id) {
+        const long long stamp_ms = id / 1000000;
+        const long long diff = stamp_ms >= ended ? stamp_ms - ended : ended - stamp_ms;
+        if (diff < best_diff) { best = id; best_diff = diff; }
+    };
+    auto candidate = replay_ids.lower_bound(ended * 1000000);
+    if (candidate != replay_ids.end()) consider(*candidate);
+    if (candidate != replay_ids.begin()) { --candidate; consider(*candidate); }
+    return best_diff <= 5000 ? best : 0;
+}
+
+json ArenaServer::history_payload() const {
+    json payload = rankings.payload();
+    if (!payload.contains("history") || !payload["history"].is_array()) return payload;
+    for (auto &record : payload["history"]) {
+        const long long id = find_replay_id(record);
+        record["replay_id"] = id > 0 ? json(std::to_string(id)) : json(nullptr);
+        record["replay_available"] = id > 0;
+    }
+    return payload;
 }
 
 json ArenaServer::default_strategy(const std::string &name) const {
@@ -254,6 +299,7 @@ json ArenaServer::match_settings() const {
         {"max_hp", engine.config.max_hp}, {"tank_speed", engine.config.tank_speed},
         {"bullet_speed", engine.config.bullet_speed}, {"bullet_cooldown", engine.config.bullet_cooldown},
         {"bullet_damage", engine.config.bullet_damage}, {"collision_damage", engine.config.collision_damage},
+        {"bullet_knockback", engine.config.bullet_knockback},
         {"ammo_limit", engine.config.ammo_limit},
         {"ammo_infinite", engine.config.ammo_infinite}, {"wall_damage_rate", engine.config.wall_damage_rate},
         {"wall_damage_range", engine.config.wall_damage_range},
@@ -261,6 +307,13 @@ json ArenaServer::match_settings() const {
         {"fortress_cooldown", engine.config.fortress_cooldown},
         {"fortress_final_cooldown", engine.config.fortress_final_cooldown},
         {"fortress_turn_rate", engine.config.fortress_turn_rate},
+        {"ghost_count", engine.config.ghost_count}, {"ghost_speed", engine.config.ghost_speed},
+        {"ghost_damage", engine.config.ghost_damage}, {"ghost_fade_seconds", engine.config.ghost_fade_seconds},
+        {"ghost_solid_seconds", engine.config.ghost_solid_seconds},
+        {"ghost_hidden_min_seconds", engine.config.ghost_hidden_min_seconds},
+        {"ghost_hidden_max_seconds", engine.config.ghost_hidden_max_seconds},
+        {"ghost_collision_range", engine.config.ghost_collision_range},
+        {"ghost_hit_cooldown", engine.config.ghost_hit_cooldown},
     };
 }
 
@@ -297,13 +350,26 @@ bool ArenaServer::update_match_settings(const json &body, std::string &error) {
         !number("bullet_cooldown", 0, 10, next.bullet_cooldown) ||
         !integer("bullet_damage", 1, 100, next.bullet_damage) ||
         !integer("collision_damage", 1, 10000, next.collision_damage) ||
+        !number("bullet_knockback", 0, 200, next.bullet_knockback) ||
         !integer("ammo_limit", 0, 999, next.ammo_limit) ||
         !number("wall_damage_rate", 0, 100, next.wall_damage_rate) ||
         !number("wall_damage_range", 0, 150, next.wall_damage_range) ||
         !integer("fortress_hp", 100, 100000, next.fortress_hp) ||
         !number("fortress_cooldown", 0.05, 5, next.fortress_cooldown) ||
         !number("fortress_final_cooldown", 0.05, 5, next.fortress_final_cooldown) ||
-        !number("fortress_turn_rate", 0.2, 12, next.fortress_turn_rate)) return false;
+        !number("fortress_turn_rate", 0.2, 12, next.fortress_turn_rate) ||
+        !integer("ghost_count", 0, 10, next.ghost_count) ||
+        !number("ghost_speed", 0, 200, next.ghost_speed) ||
+        !number("ghost_damage", 1, 10000, next.ghost_damage) ||
+        !number("ghost_fade_seconds", 0.1, 10, next.ghost_fade_seconds) ||
+        !number("ghost_solid_seconds", 0.2, 60, next.ghost_solid_seconds) ||
+        !number("ghost_hidden_min_seconds", 0, 120, next.ghost_hidden_min_seconds) ||
+        !number("ghost_hidden_max_seconds", 0, 120, next.ghost_hidden_max_seconds) ||
+        !number("ghost_collision_range", 5, 100, next.ghost_collision_range) ||
+        !number("ghost_hit_cooldown", 0.05, 10, next.ghost_hit_cooldown)) return false;
+    if (next.ghost_hidden_min_seconds > next.ghost_hidden_max_seconds) {
+        error = "ghost_hidden_min_seconds must not exceed ghost_hidden_max_seconds"; return false;
+    }
     if (body.contains("ammo_infinite")) {
         if (!body["ammo_infinite"].is_boolean()) { error = "ammo_infinite must be boolean"; return false; }
         next.ammo_infinite = body["ammo_infinite"];
@@ -314,6 +380,7 @@ bool ArenaServer::update_match_settings(const json &body, std::string &error) {
     }
     engine.config = next;
     engine.sync_fortress();
+    engine.sync_ghost();
     engine.time_left = next.match_seconds;
     for (auto &tank : engine.tanks) {
         if (tank.fortress) {
@@ -685,7 +752,26 @@ void ArenaServer::on_http(handle handle) {
     }
     if (path == "/api/rankings") {
         connection->append_header("Content-Type", "application/json; charset=utf-8");
-        connection->set_body(rankings.payload().dump()); return;
+        connection->set_body(history_payload().dump()); return;
+    }
+    if (path == "/api/history") {
+        json response = history_payload();
+        connection->append_header("Content-Type", "application/json; charset=utf-8");
+        connection->set_body(json{{"history", response.value("history", json::array())}}.dump()); return;
+    }
+    if (path.rfind("/api/replays/", 0) == 0) {
+        const std::string id = path.substr(std::string("/api/replays/").size());
+        const bool numeric = !id.empty() && std::all_of(id.begin(), id.end(), [](unsigned char c) { return std::isdigit(c); });
+        long long replay_id = 0;
+        if (numeric) { try { replay_id = std::stoll(id); } catch (...) { replay_id = 0; } }
+        const fs::path file = "replays/replay-" + id + ".json";
+        if (!numeric || replay_id <= 0 || !replay_ids.count(replay_id) || !fs::is_regular_file(file)) {
+            connection->set_status(websocketpp::http::status_code::not_found);
+            connection->append_header("Content-Type", "application/json; charset=utf-8");
+            connection->set_body("{\"error\":\"Replay not found\"}"); return;
+        }
+        connection->append_header("Content-Type", "application/json; charset=utf-8");
+        connection->set_body(read_text(file)); return;
     }
     if (path == "/api/history/clear") {
         std::string error;
@@ -783,7 +869,8 @@ void ArenaServer::on_http(handle handle) {
         connection->set_body("method not allowed\n"); return;
     }
     std::string relative = (path == "/" || path.empty()) ? "index.html" :
-                           (path == "/spectator" || path == "/spectator/") ? "spectator.html" : path.substr(1);
+                           (path == "/spectator" || path == "/spectator/") ? "spectator.html" :
+                           (path == "/history" || path == "/history/") ? "history.html" : path.substr(1);
     if (relative.find("..") != std::string::npos || relative.find('\\') != std::string::npos) {
         connection->set_status(websocketpp::http::status_code::bad_request); return;
     }
@@ -800,7 +887,9 @@ void ArenaServer::save_replay() {
     if (engine.status != "ended" || replay_saved) return;
     auto replay = engine.replay();  // One immutable snapshot, serialized off the game loop.
     const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
-    rankings.record_match(engine);
+    replay["replay_id"] = stamp;
+    rankings.record_match(engine, stamp);
+    replay_ids.insert(stamp);
     ++history_revision;
     replay_saved = true;
     asio::post(replay_pool, [replay = std::move(replay), stamp]() mutable {

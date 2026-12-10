@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0c141c"><meta name="description" content="Watch and share authoritative Tank Arena match replays from the permanent settlement archive.">
+  <title>Tank Arena — Match replay archive</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230c141c'/%3E%3Cpath d='M13 25h38v24H13zM20 16h24v12H20zM32 18V8' fill='%23ff8054' stroke='%23ff8054' stroke-width='4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css"><script type="module" src="/history.js"></script>
+</head>
+<body class="history-page">
+  <header class="topbar"><div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><div><strong>TANK <em>ARENA</em></strong><span>AUTHORITATIVE REPLAY ARCHIVE</span></div></div><div class="connection" id="connection"><a class="spectator-link" href="/">Control room ↗</a><a class="spectator-link" href="/spectator">Spectator view ↗</a><a class="spectator-link" href="/USER_GUIDE.md">Guide ↗</a></div></header>
+  <main class="history-shell">
+    <section class="history-heading">
+      <div><span class="eyebrow">PERMANENT MATCH REPLAYS</span><h1>Replay the battle, frame by frame.</h1><p>Open any archived settlement, inspect its authoritative snapshots, and copy a direct link to the same match.</p></div>
+      <div class="history-heading-actions"><a class="button" href="/history">Latest replay</a><button class="button primary" id="copyLinkBtn" type="button" disabled>Copy replay link</button></div>
+    </section>
+
+    <div class="history-layout">
+      <section class="arena-panel replay-panel" aria-label="Replay player">
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="arena" aria-label="Archived tank match rendered from authoritative replay snapshots"></canvas>
+          <div class="replay-badge">ARCHIVED REPLAY</div>
+          <div class="arena-overlay" id="replayLoading"><span class="overlay-kicker">REPLAY ARCHIVE</span><h2>Loading match history</h2><p>Reading replay metadata and the latest available snapshot.</p></div>
+          <div class="arena-overlay" id="replayError" hidden><span class="overlay-kicker">REPLAY UNAVAILABLE</span><h2 id="replayErrorTitle">Replay not found</h2><p id="replayErrorText">Choose another archived match from the list.</p></div>
+          <div class="arena-overlay settled" id="replayComplete" hidden><span class="overlay-kicker">REPLAY COMPLETE</span><h2 id="replayWinner">Match complete</h2><p id="replayResultMeta">Authoritative result from the saved replay.</p><button class="button primary" id="replayAgainBtn" type="button">Watch again</button></div>
+        </div>
+        <div class="replay-controls" id="replayControls">
+          <button class="button primary" id="replayPlayBtn" type="button" disabled>Pause replay</button>
+          <button class="button" id="stepBackBtn" type="button" disabled>−1 frame</button>
+          <button class="button" id="stepForwardBtn" type="button" disabled>+1 frame</button>
+          <input id="replaySeek" type="range" min="0" max="0" value="0" aria-label="Replay frame" disabled>
+          <label class="replay-speed" for="replaySpeed">Speed<select id="replaySpeed" disabled><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+        </div>
+        <div class="replay-meta"><strong id="replayTitle">Loading replay…</strong><span id="replayFrame">Frame —</span></div>
+        <div class="diagnostics" aria-label="Replay status"><span>PROGRESS <strong id="replayProgress">0 / 0</strong></span><span>STATE <strong id="replayState">LOADING</strong></span><span>LINK <strong id="replayId">—</strong></span></div>
+      </section>
+
+      <aside class="archive-panel" aria-label="Recent match history">
+        <div class="section-heading"><div><span class="eyebrow">SETTLEMENT ARCHIVE</span><h2>Recent match history</h2></div><span>LAST 30 MATCHES</span></div>
+        <div class="history-list" id="historyList" aria-live="polite"></div>
+      </aside>
+    </div>
+
+    <section class="replay-details" aria-label="Archived match result">
+      <div class="section-heading"><div><span class="eyebrow">AUTHORITATIVE SETTLEMENT</span><h2>Match result</h2></div><span id="matchReason">—</span></div>
+      <div class="rankings-table"><table><thead><tr><th>Place</th><th>Player</th><th>Kills</th><th>Deaths</th><th>HP</th><th>Points</th></tr></thead><tbody id="replayStandings"></tbody></table></div>
+    </section>
+    <footer class="footer"><span>IMMUTABLE SNAPSHOTS · NO LIVE MATCH CONTROLS</span><span>Share the URL to reopen the exact same replay.</span></footer>
+  </main>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

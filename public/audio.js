@@ -1,4 +1,7 @@
 export const MUSIC_TRACKS = [
+  {id: 'pixel-sprint', label: 'Pixel Sprint', bpm: 152, root: 196, scale: [0, 2, 4, 5, 7, 9, 11, 12], pattern: [0, 2, 4, 7, 4, 2, 5, 7, 9, 7, 4, 2, 0, 2, 4, 7], bassPattern: [0, 0, 4, 0, 5, 0, 4, 0], lead: 'square', bassWave: 'square', percussion: 'kick'},
+  {id: 'coin-dash', label: 'Coin Dash', bpm: 164, root: 220, scale: [0, 2, 4, 7, 9, 12, 14], pattern: [0, 4, 7, 4, 2, 4, 6, 4, 0, 2, 4, 7, 9, 7, 4, 2], bassPattern: [0, 0, 3, 0, 4, 3, 2, 0], lead: 'square', bassWave: 'square', percussion: 'hat'},
+  {id: 'turbo-castle', label: 'Turbo Castle', bpm: 168, root: 164.814, scale: [0, 3, 5, 7, 10, 12, 15], pattern: [0, 1, 3, 5, 6, 5, 3, 1, 0, 3, 4, 6, 5, 4, 3, 2], bassPattern: [0, 3, 0, 4, 0, 5, 4, 3], lead: 'square', bassWave: 'square', percussion: 'snare'},
   {id: 'pulse', label: 'Pulse', bpm: 104},
   {id: 'ember', label: 'Ember', bpm: 96, root: 110, scale: [0, 3, 5, 7, 10, 12, 15], pattern: [0, 2, 3, 4, 2, 5, 4, 2, 0, 2, 4, 6, 5, 4, 3, 1], bassPattern: [0, 0, 3, 0, 4, 3, 2, 0], lead: 'triangle', percussion: 'kick'},
   {id: 'glacier', label: 'Glacier', bpm: 82, root: 146.832, scale: [0, 2, 4, 7, 9, 11, 12], pattern: [0, 2, 4, 6, 4, 2, 1, 2, 3, 4, 6, 5, 4, 3, 2, 1], bassPattern: [0, 0, 4, 0, 5, 0, 3, 0], lead: 'sine', percussion: 'none', sustain: 2.1},
@@ -41,7 +44,7 @@ export class ArenaAudio {
     this.step = 0;
     this.muted = this.readMuted();
     this.track = this.readTrack();
-    this.musicVolume = this.readVolume('music', .7);
+    this.musicVolume = this.readVolume('music', .85);
     this.effectsVolume = this.readVolume('effects', 1);
   }
 
@@ -53,8 +56,8 @@ export class ArenaAudio {
   readTrack() {
     try {
       const stored = localStorage.getItem(`${this.storagePrefix}.musicTrack`);
-      return TRACK_BY_ID[stored] ? stored : 'pulse';
-    } catch { return 'pulse'; }
+      return TRACK_BY_ID[stored] ? stored : 'pixel-sprint';
+    } catch { return 'pixel-sprint'; }
   }
 
   readVolume(channel, fallback) {
@@ -192,6 +195,7 @@ export class ArenaAudio {
     for (const event of events) {
       if (event.type === 'SHOT') this.tone(180, .07, 'square', .022, 90);
       else if (event.type === 'HIT') this.tone(95, .14, 'sawtooth', .045, 45);
+      else if (event.type === 'GHOST_HIT') this.tone(165, .28, 'sine', .055, 48);
       else if (event.type === 'DESTROY' || event.type === 'COLLISION') this.tone(130, .45, 'sawtooth', .06, 28);
       else if (event.type === 'MATCH_END') this.tone(440, .5, 'triangle', .045, 880);
     }

@@ -16,7 +16,7 @@
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
       <div><strong>TANK <em>ARENA</em></strong><span>AUTONOMOUS STRATEGY LEAGUE</span></div>
     </div>
-    <div class="connection" id="connection"><a class="spectator-link" href="/USER_GUIDE.md">Guide ↗</a><a class="spectator-link" href="/spectator">Spectator view ↗</a><span class="status-dot" id="connectionDot"></span><span id="connectionText">Connecting</span></div>
+    <div class="connection" id="connection"><a class="spectator-link" href="/USER_GUIDE.md">Guide ↗</a><a class="spectator-link" href="/history">Match history ↗</a><a class="spectator-link" href="/spectator">Spectator view ↗</a><span class="status-dot" id="connectionDot"></span><span id="connectionText">Connecting</span></div>
   </header>
 
   <main class="app-shell">
@@ -66,7 +66,7 @@
         </div>
         <div class="audio-mixer" aria-label="Main audio mixer">
           <label class="music-track-choice" for="musicTrack">Background track <select id="musicTrack" aria-label="Choose background music"></select></label>
-          <label for="musicVolume">Background volume <input id="musicVolume" type="range" min="0" max="100" step="1" value="70"><output id="musicVolumeValue" for="musicVolume">70%</output></label>
+          <label for="musicVolume">Background volume <input id="musicVolume" type="range" min="0" max="100" step="1" value="85"><output id="musicVolumeValue" for="musicVolume">85%</output></label>
           <label for="effectsVolume">Effects volume <input id="effectsVolume" type="range" min="0" max="100" step="1" value="100"><output id="effectsVolumeValue" for="effectsVolume">100%</output></label>
         </div>
         <div class="replay-controls" id="replayControls" hidden>
@@ -121,34 +121,53 @@
 
     <section class="match-settings" aria-label="Match parameters">
       <div><span class="eyebrow">MATCH PARAMETERS</span><h2>Live simulation controls</h2><p>Validated changes apply to the current engine and persist for later matches.</p></div>
-      <div class="parameter-grid">
-        <label>Match seconds<input id="matchSeconds" type="number" min="1" max="600" step="1" value="90"></label>
-        <label>Tick milliseconds<input id="tickMs" type="number" min="10" max="1000" step="5" value="50"></label>
-        <label>Maximum HP<input id="maxHp" type="number" min="1" max="1000" step="1" value="100"></label>
-        <label>Movement speed<input id="tankSpeed" type="number" min="10" max="500" step="5" value="125"></label>
-        <label>Bullet speed<input id="bulletSpeed" type="number" min="20" max="2000" step="10" value="340"></label>
-        <label>Fire cooldown (s)<input id="bulletCooldown" type="number" min="0" max="10" step="0.05" value="0.55"></label>
-        <label>Bullet damage<input id="bulletDamage" type="number" min="1" max="100" step="1" value="25"></label>
-        <label>Collision damage<input id="collisionDamage" type="number" min="1" max="10000" step="1" value="200"></label>
-        <label>Bullets per tank<input id="ammoLimit" type="number" min="0" max="999" step="1" value="30"></label>
-        <label>Wall damage / second<input id="wallDamageRate" type="number" min="0" max="100" step="0.5" value="5"></label>
-        <label>Wall damage range<input id="wallDamageRange" type="number" min="0" max="150" step="1" value="2"></label>
-        <label>Fortress HP<input id="fortressHp" type="number" min="100" max="100000" step="100" value="10000"></label>
-        <label>Fortress initial burst cooldown<input id="fortressCooldown" type="number" min="0.05" max="5" step="0.05" value="0.28"></label>
-        <label>Fortress final burst cooldown<input id="fortressFinalCooldown" type="number" min="0.05" max="5" step="0.05" value="0.4"></label>
-        <label>Fortress turret turn rate<input id="fortressTurnRate" type="number" min="0.2" max="12" step="0.1" value="2.4"></label>
-        <label class="infinite-label"><input id="fortressEnabled" type="checkbox"> Central fortress</label>
-        <label class="infinite-label"><input id="ammoInfinite" type="checkbox"> Unlimited ammo</label>
+      <div class="parameter-groups">
+        <fieldset class="parameter-group"><legend>Match basics</legend><p>Clock, health, and ordinary movement.</p><div class="parameter-grid">
+          <label>Match seconds<input id="matchSeconds" type="number" min="1" max="600" step="1" value="90"></label>
+          <label>Tick milliseconds<input id="tickMs" type="number" min="10" max="1000" step="5" value="50"></label>
+          <label>Maximum HP<input id="maxHp" type="number" min="1" max="1000" step="1" value="100"></label>
+          <label>Movement speed<input id="tankSpeed" type="number" min="10" max="500" step="5" value="125"></label>
+        </div></fieldset>
+        <fieldset class="parameter-group"><legend>Bullets &amp; arena rules</legend><p>Fire cadence, damage, recoil, ammunition, and wall contact.</p><div class="parameter-grid">
+          <label>Bullet speed<input id="bulletSpeed" type="number" min="20" max="2000" step="10" value="340"></label>
+          <label>Fire cooldown (s)<input id="bulletCooldown" type="number" min="0" max="10" step="0.05" value="0.55"></label>
+          <label>Bullet damage<input id="bulletDamage" type="number" min="1" max="100" step="1" value="25"></label>
+          <label>Collision damage<input id="collisionDamage" type="number" min="1" max="10000" step="1" value="200"></label>
+          <label>Knockback (px)<input id="bulletKnockback" type="number" min="0" max="200" step="0.5" value="6" aria-describedby="knockbackHint"></label>
+          <label>Bullets per tank<input id="ammoLimit" type="number" min="0" max="999" step="1" value="30"></label>
+          <label>Wall damage / second<input id="wallDamageRate" type="number" min="0" max="100" step="0.5" value="5"></label>
+          <label>Wall damage range<input id="wallDamageRange" type="number" min="0" max="150" step="1" value="2"></label>
+          <label class="infinite-label"><input id="ammoInfinite" type="checkbox"> Unlimited ammo</label>
+        </div></fieldset>
+        <fieldset class="parameter-group"><legend>Central fortress</legend><p>Independent health, burst timing, and turret behavior.</p><div class="parameter-grid">
+          <label>Fortress HP<input id="fortressHp" type="number" min="100" max="100000" step="100" value="10000"></label>
+          <label>Fortress initial burst cooldown<input id="fortressCooldown" type="number" min="0.05" max="5" step="0.05" value="0.28"></label>
+          <label>Fortress final burst cooldown<input id="fortressFinalCooldown" type="number" min="0.05" max="5" step="0.05" value="0.4"></label>
+          <label>Fortress turret turn rate<input id="fortressTurnRate" type="number" min="0.2" max="12" step="0.1" value="2.4"></label>
+          <label class="infinite-label"><input id="fortressEnabled" type="checkbox"> Central fortress</label>
+        </div></fieldset>
+        <fieldset class="parameter-group"><legend>White ghost</legend><p>Independent count, visibility timing, speed, and solid-contact damage.</p><div class="parameter-grid">
+          <label>Ghost count<input id="ghostCount" type="number" min="0" max="10" step="1" value="1" aria-label="Number of white ghosts; 0 disables ghosts"></label>
+          <label>Ghost speed (px/s)<input id="ghostSpeed" type="number" min="0" max="200" step="1" value="45"></label>
+          <label>Ghost contact damage<input id="ghostDamage" type="number" min="1" max="10000" step="50" value="300"></label>
+          <label>Ghost fade seconds<input id="ghostFadeSeconds" type="number" min="0.1" max="10" step="0.1" value="1.5"></label>
+          <label>Ghost solid seconds<input id="ghostSolidSeconds" type="number" min="0.2" max="60" step="0.5" value="6"></label>
+          <label>Hidden min seconds<input id="ghostHiddenMinSeconds" type="number" min="0" max="120" step="1" value="8"></label>
+          <label>Hidden max seconds<input id="ghostHiddenMaxSeconds" type="number" min="0" max="120" step="1" value="15"></label>
+          <label>Ghost collision range<input id="ghostCollisionRange" type="number" min="5" max="100" step="1" value="32"></label>
+          <label>Ghost hit cooldown<input id="ghostHitCooldown" type="number" min="0.05" max="10" step="0.05" value="1"></label>
+        </div></fieldset>
       </div>
-      <div class="match-settings-actions"><button class="button primary" id="saveSettingsBtn" type="button">Apply parameters</button><button class="button" id="resetSettingsBtn" type="button">Reset parameters</button><span id="settingsStatus" role="status"></span></div>
+      <small id="knockbackHint" class="parameter-hint">Bullet-impact recoil distance; 0 disables it. The central fortress stays fixed. Set Ghost count to 0 to disable ghosts; up to 10 independent ghosts are supported. Reset parameters restores the current defaults captured from the live server on page load.</small>
+      <div class="match-settings-actions"><button class="button primary" id="saveSettingsBtn" type="button">Apply parameters</button><button class="button" id="resetSettingsBtn" type="button" disabled>Reset parameters</button><span id="settingsStatus" role="status"></span></div>
     </section>
 
     <section class="rankings-panel" aria-label="Permanent player rankings and match history">
       <div class="section-heading"><div><span class="eyebrow">PERMANENT RECORDS</span><h2>Multi-match rankings</h2></div><div class="ranking-controls"><span>IDENTITY: PLAYER NAME</span><button class="button danger" id="clearHistoryBtn" type="button">Clear history</button></div></div>
       <div class="rankings-table"><table><thead><tr><th>Rank</th><th>Player</th><th>Matches</th><th>Win rate</th><th>Points</th><th>Wins</th><th>Losses</th><th>Kills</th><th>Deaths</th></tr></thead><tbody id="rankingsBody"></tbody></table></div>
       <p class="rankings-note">Stored permanently by player name, not by a client process or tank ID. Renaming transfers the existing record. The fortress is excluded. Clearing removes rankings and match history, not replay files. <span id="historyStatus" role="status"></span></p>
-      <div class="section-heading history-heading"><div><span class="eyebrow">SETTLEMENT ARCHIVE</span><h2>Recent match history</h2></div><span>LAST 30 MATCHES</span></div>
-      <div class="rankings-table"><table><thead><tr><th>Finished</th><th>Winner</th><th>Reason</th><th>Players</th><th>Awards</th><th>Frames</th><th>Duration</th></tr></thead><tbody id="historyBody"></tbody></table></div>
+      <div class="section-heading history-heading"><div><span class="eyebrow">SETTLEMENT ARCHIVE</span><h2>Recent match history</h2></div><a class="history-archive-link" href="/history">OPEN REPLAY ARCHIVE ↗</a></div>
+      <div class="rankings-table"><table><thead><tr><th>Finished</th><th>Winner</th><th>Reason</th><th>Players</th><th>Awards</th><th>Frames</th><th>Duration</th><th>Replay</th></tr></thead><tbody id="historyBody"></tbody></table></div>
     </section>
 
     <footer class="footer"><span>PYTHON PLAYERS · C++ AUTHORITY · WEBSOCKET JSON · CANVAS VIEWER</span><span>Eight hosted clients · automatic ten-second settlement interval.</span></footer>

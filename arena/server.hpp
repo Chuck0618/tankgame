@@ -37,6 +37,7 @@ private:
     unsigned long long history_revision = 0;
     bool replay_saved = false;
     std::vector<std::string> roster_names;
+    std::set<long long> replay_ids;
     bool restart_pending = false;
     std::chrono::steady_clock::time_point restart_at;
     static constexpr double auto_restart_seconds = 10.0;
@@ -61,6 +62,9 @@ private:
     void save_strategies();
     void send_strategy(const std::string &name);
     void save_replay();
+    void load_replay_catalog();
+    long long find_replay_id(const json &record) const;
+    json history_payload() const;
     bool update_strategy(const json &body, std::string &error);
     json match_settings() const;
     void load_match_settings();

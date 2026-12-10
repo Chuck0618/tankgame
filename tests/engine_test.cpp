@@ -15,7 +15,7 @@ static std::unordered_map<std::string, json> action(Engine &engine, Tank &tank,
 }
 
 static GameConfig test_config(int tick_ms = 50, double bullet_speed = 340) {
-    GameConfig config; config.tick_ms = tick_ms; config.bullet_speed = bullet_speed; return config;
+    GameConfig config; config.tick_ms = tick_ms; config.bullet_speed = bullet_speed; config.ghost_count = 0; return config;
 }
 
 int main() {
@@ -343,6 +343,113 @@ int main() {
         e.time_left = 100; assert(std::abs(duration() - 4.0) < .001);
         e.time_left = 50; assert(std::abs(duration() - 2.2) < .001);
         e.time_left = 0; assert(std::abs(duration() - 0.4) < .001);
+    }
+    {
+        GameConfig cfg = test_config(); cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B"}); e.status = "running"; e.walls.clear();
+        assert(cfg.bullet_knockback == 6.0);
+        auto &a = e.tanks[0]; auto &b = e.tanks[1];
+        a.x = 100; a.y = 100; b.x = 200; b.y = 100;
+        e.bullets = {{1, 180, 100, 2000, 0, a.id, false}};
+        e.step({});
+        assert(b.knockback_left > 0 && b.knockback_x > 0);
+        bool hit = false;
+        for (const auto &event : e.events) if (event["type"] == "HIT") {
+            hit = true; assert(event["knockback"] == 6.0);
+        }
+        assert(hit);
+        for (int i = 0; i < 3; ++i) e.step({});
+        assert(std::abs(b.x - 206.0) < .001);
+        assert(b.knockback_left == 0 && b.knockback_x == 0);
+        assert(e.replay()["config"]["bullet_knockback"] == 6.0);
+    }
+    {
+        GameConfig cfg = test_config(); cfg.wall_damage_rate = 0; cfg.bullet_knockback = 0;
+        Engine e(cfg, {"A", "B"}); e.status = "running"; e.walls.clear();
+        auto &a = e.tanks[0]; auto &b = e.tanks[1];
+        a.x = 100; a.y = 100; b.x = 200; b.y = 100;
+        e.bullets = {{1, 180, 100, 2000, 0, a.id, false}};
+        e.step({});
+        assert(b.x == 200 && b.knockback_left == 0);
+    }
+    {
+        GameConfig cfg = test_config(); cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B"}); e.status = "running";
+        auto &a = e.tanks[0]; auto &b = e.tanks[1];
+        a.x = 100; a.y = 100; b.x = 80; b.y = 100; e.walls = {{100, 0, 20, 600}};
+        e.bullets = {{1, 65, 100, 2000, 0, a.id, false}};
+        e.step({});
+        for (int i = 0; i < 3; ++i) e.step({});
+        assert(b.x >= 80 && b.x <= 85);  // Recoil cannot push a tank through a wall.
+    }
+    {
+        GameConfig cfg = test_config(); cfg.wall_damage_rate = 0; cfg.fortress_enabled = true;
+        Engine e(cfg, {"A", "B"}); e.status = "running"; e.walls.clear();
+        auto &a = e.tanks[0]; auto *fort = e.by_id("FORT");
+        a.x = 100; a.y = 100; fort->x = 200; fort->y = 100;
+        e.bullets = {{1, 180, 100, 2000, 0, a.id, false}};
+        e.step({});
+        assert(fort->x == 200 && fort->knockback_left == 0);  // The fortress is fixed terrain.
+    }
+    {
+        GameConfig cfg = test_config(100); cfg.ghost_count = true;
+        cfg.ghost_hidden_min_seconds = cfg.ghost_hidden_max_seconds = .1;
+        cfg.ghost_fade_seconds = .2; cfg.ghost_solid_seconds = .3;
+        Engine e(cfg, {"A", "B"}); e.status = "running";
+        std::set<std::string> phases;
+        for (int i = 0; i < 9; ++i) { e.step({}); phases.insert(e.ghosts[0].phase); }
+        assert(phases.count("fade_in") && phases.count("solid") && phases.count("fade_out") && phases.count("hidden"));
+        assert(e.ghosts[0].alpha >= 0 && e.ghosts[0].alpha <= 1);
+        assert(e.snapshot()["ghosts"].size() == 1 && e.snapshot()["ghosts"][0]["enabled"] == true);
+    }
+    {
+        GameConfig cfg = test_config(100); cfg.ghost_count = true; cfg.ghost_solid_seconds = 100;
+        Engine e(cfg, {"A", "B"}); e.status = "running"; e.walls.clear();
+        auto &a = e.tanks[0]; auto &b = e.tanks[1];
+        a.x = 100; a.y = 100; b.x = 800; b.y = 500;
+        e.ghosts[0].phase = "solid"; e.ghosts[0].phase_left = 100; e.ghosts[0].alpha = 1; e.ghosts[0].x = 200; e.ghosts[0].y = 100;
+        e.bullets = {{1, 100, 100, 2000, 0, a.id, false}};
+        e.step({});
+        assert(e.bullets.size() == 1 && e.bullets[0].x > 200);  // Bullets pass through the ghost without damage.
+        for (const auto &event : e.events) assert(event["type"] != "GHOST_HIT");
+    }
+    {
+        GameConfig cfg = test_config(100); cfg.ghost_count = true; cfg.ghost_solid_seconds = 100;
+        Engine e(cfg, {"A", "B"}); e.status = "running"; e.walls.clear();
+        auto &a = e.tanks[0]; auto &b = e.tanks[1];
+        a.x = 100; a.y = 100; b.x = 210; b.y = 100; b.hp = 400;
+        e.ghosts[0].phase = "solid"; e.ghosts[0].phase_left = 100; e.ghosts[0].alpha = 1; e.ghosts[0].x = 200; e.ghosts[0].y = 100;
+        e.step({});
+        assert(b.hp == 100);
+        assert(e.events.back()["type"] == "GHOST_HIT" && e.events.back()["damage"] == 300);
+        const int hp_after_hit = b.hp;
+        e.step({});
+        assert(b.hp == hp_after_hit);  // Contact cooldown prevents damage on every tick.
+        for (const auto &tank : e.snapshot()["tanks"]) assert(tank["id"] != "GHOST1");
+    }
+    {
+        GameConfig cfg = test_config(100); cfg.ghost_count = false;
+        Engine e(cfg, {"A", "B"}); e.status = "running"; e.walls.clear();
+        auto &a = e.tanks[0]; auto &b = e.tanks[1];
+        a.x = 100; a.y = 100; b.x = 210; b.y = 100;
+        e.step({});
+        assert(b.hp == 100 && e.snapshot()["ghosts"].empty());
+    }
+    {
+        GameConfig cfg = test_config(); cfg.ghost_count = 3;
+        Engine e(cfg, {"A", "B"});
+        assert(e.ghosts.size() == 3);
+        std::set<std::string> ids;
+        for (const auto &ghost : e.ghosts) ids.insert(ghost.id);
+        assert(ids.size() == 3 && ids.count("GHOST1") && ids.count("GHOST2") && ids.count("GHOST3"));
+        e.config.ghost_count = 10; e.sync_ghost();
+        assert(e.ghosts.size() == 10);
+        for (const auto &ghost : e.ghosts) ids.insert(ghost.id);
+        assert(ids.size() == 10);
+        e.config.ghost_count = 2; e.sync_ghost();
+        assert(e.ghosts.size() == 2);
+        e.config.ghost_count = 0; e.sync_ghost();
+        assert(e.ghosts.empty() && e.snapshot()["ghosts"].empty());
     }
     std::cout << "C++ engine tests passed\n";
 }

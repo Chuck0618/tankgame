@@ -638,11 +638,13 @@ function renderSettlementHistory(snapshot) {
   }
   for (const match of history.slice(0, 4)) {
     const item = document.createElement('li');
+    const entry = document.createElement(match.replay_available && match.replay_id ? 'a' : 'div');
+    if (match.replay_available && match.replay_id) entry.href = `/history?id=${encodeURIComponent(match.replay_id)}`;
     const strong = document.createElement('strong'); strong.textContent = match.winner_name ? `${match.winner_name} won` : 'Draw';
     const small = document.createElement('small');
     small.textContent = `${historyTime(match.ended_at)} · ${match.reason} · ${match.frames} frames`;
     item.title = (match.players || []).map(player => player.name).join(', ');
-    item.append(strong, small); matches.append(item);
+    entry.append(strong, small); item.append(entry); matches.append(item);
   }
 }
 
@@ -659,7 +661,7 @@ function renderRankingsData() {
   const historyBody = $('historyBody'); historyBody.replaceChildren();
   if (!rankingsData.history?.length) {
     const row = document.createElement('tr');
-    const cell = document.createElement('td'); cell.colSpan = 7; cell.textContent = 'No completed matches have been archived yet.'; row.append(cell); historyBody.append(row);
+    const cell = document.createElement('td'); cell.colSpan = 8; cell.textContent = 'No completed matches have been archived yet.'; row.append(cell); historyBody.append(row);
   }
   for (const match of rankingsData.history || []) {
     const row = document.createElement('tr');
@@ -669,6 +671,14 @@ function renderRankingsData() {
     const values = [historyTime(match.ended_at), match.winner_name || 'Draw', match.reason,
       `${players.length}: ${players.map(player => player.name).join(', ')}`, awards, match.frames, `${Number(match.duration_seconds).toFixed(1)}s`];
     for (const value of values) { const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell); }
+    const replayCell = document.createElement('td');
+    if (match.replay_available && match.replay_id) {
+      const link = document.createElement('a'); link.className = 'history-entry-link';
+      link.href = `/history?id=${encodeURIComponent(match.replay_id)}`; link.textContent = 'Play ↗';
+      link.setAttribute('aria-label', `Play replay: ${match.winner_name || 'draw'}, ${historyTime(match.ended_at)}`);
+      replayCell.append(link);
+    } else replayCell.textContent = '—';
+    row.append(replayCell);
     historyBody.append(row);
   }
   settlementKey = '';
@@ -703,14 +713,19 @@ $('clearHistoryBtn').addEventListener('click', async () => {
 });
 
 let matchSettings = {};
+let baselineSettings = {};
 const parameterFields = {
   matchSeconds: 'match_seconds', tickMs: 'tick_ms', maxHp: 'max_hp',
   tankSpeed: 'tank_speed', bulletSpeed: 'bullet_speed', bulletCooldown: 'bullet_cooldown',
-  bulletDamage: 'bullet_damage', collisionDamage: 'collision_damage',
+  bulletDamage: 'bullet_damage', collisionDamage: 'collision_damage', bulletKnockback: 'bullet_knockback',
   ammoLimit: 'ammo_limit', wallDamageRate: 'wall_damage_rate',
   wallDamageRange: 'wall_damage_range', fortressHp: 'fortress_hp', fortressCooldown: 'fortress_cooldown',
   fortressFinalCooldown: 'fortress_final_cooldown',
   fortressTurnRate: 'fortress_turn_rate',
+  ghostCount: 'ghost_count', ghostSpeed: 'ghost_speed', ghostDamage: 'ghost_damage',
+  ghostFadeSeconds: 'ghost_fade_seconds', ghostSolidSeconds: 'ghost_solid_seconds',
+  ghostHiddenMinSeconds: 'ghost_hidden_min_seconds', ghostHiddenMaxSeconds: 'ghost_hidden_max_seconds',
+  ghostCollisionRange: 'ghost_collision_range', ghostHitCooldown: 'ghost_hit_cooldown',
 };
 
 function renderMatchSettings() {
@@ -721,6 +736,7 @@ function renderMatchSettings() {
   $('fortressEnabled').checked = Boolean(matchSettings.fortress_enabled);
   $('ammoLimit').disabled = Boolean(matchSettings.ammo_infinite);
   $('engineRate').textContent = `${Math.round(1000 / (matchSettings.tick_ms || 50))} TPS`;
+  $('resetSettingsBtn').disabled = !Object.keys(baselineSettings).length;
   diagnostics.setExpectedTps(1000 / (matchSettings.tick_ms || 50));
 }
 
@@ -728,7 +744,9 @@ async function loadMatchSettings() {
   try {
     const response = await fetch('/api/settings');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    matchSettings = await response.json(); renderMatchSettings();
+    matchSettings = await response.json();
+    baselineSettings = {...matchSettings};
+    renderMatchSettings();
   } catch (error) { $('settingsStatus').textContent = `Parameter load failed: ${error.message}`; }
 }
 
@@ -743,14 +761,16 @@ async function applyMatchSettings(body) {
 $('ammoInfinite').addEventListener('change', () => { $('ammoLimit').disabled = $('ammoInfinite').checked; });
 $('saveSettingsBtn').addEventListener('click', async () => {
   const button = $('saveSettingsBtn'); button.disabled = true;
-  const body = {ammo_infinite: $('ammoInfinite').checked, fortress_enabled: $('fortressEnabled').checked};
+  const body = {ammo_infinite: $('ammoInfinite').checked, fortress_enabled: $('fortressEnabled').checked,
+    ghost_count: Number($('ghostCount').value)};
   for (const [id, key] of Object.entries(parameterFields)) body[key] = Number($(id).value);
   try { await applyMatchSettings(body); toast('Match parameters updated.'); }
   catch (error) { $('settingsStatus').textContent = `Apply failed: ${error.message}`; }
   finally { button.disabled = false; }
 });
 $('resetSettingsBtn').addEventListener('click', async () => {
-  try { await applyMatchSettings({reset: true}); toast('Default match parameters restored.'); }
+  if (!Object.keys(baselineSettings).length) return;
+  try { await applyMatchSettings({...baselineSettings}); toast('Current server defaults restored.'); }
   catch (error) { $('settingsStatus').textContent = `Reset failed: ${error.message}`; }
 });
 
@@ -777,6 +797,8 @@ window.__arenaProbe = () => ({
   positions: lastLive ? Object.fromEntries(lastLive.tanks.map(tank => [tank.name, [tank.x, tank.y]])) : {},
   tanks: lastLive?.tanks || [], walls: lastLive?.walls || [], settings: matchSettings,
   result: lastLive?.result || null,
+  ghosts: lastLive?.ghosts || [],
+  defaults: baselineSettings,
   diagnostics: diagnostics.metrics,
   rankingCount: rankingsData.players.length, rankings: rankingsData.players,
   history: rankingsData.history || [],

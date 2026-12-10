@@ -129,7 +129,7 @@ Under **Match entry**, select any 2–8 of the eight hosted players and click **
 
 No preparation click is required in the default configuration. After settlement, the overlay displays a ten-second countdown, career records for the current entrants, and up to four recent settlements. **Restart now** skips the remaining delay. A manual **Restart** uses the same active entry list and creates a new map.
 
-The **Audio** button controls both event effects and continuous synthesized background music. **Background track** offers ten choices: Pulse (104 BPM), Ember (96), Glacier (82), Neon Circuit (122), Orbital (92), Forge (112), Mirage (88), Vanguard (128), Starlight (76), and Quantum (116). They use distinct scales, melodies, waveforms, and optional percussion rather than renamed copies. **Background volume** and **Effects volume** sliders adjust independent gain channels immediately without changing mute state. Both interfaces default to sound on and attempt playback immediately at page load. If browser autoplay policy blocks Web Audio, the first pointer interaction retries automatically. Mute state, track, and both volumes persist in browser `localStorage`.
+The **Audio** button controls both event effects and continuous synthesized background music. **Background track** offers thirteen choices: the default **Pixel Sprint** (152 BPM), **Coin Dash** (164), **Turbo Castle** (168), Pulse (104), Ember (96), Glacier (82), Neon Circuit (122), Orbital (92), Forge (112), Mirage (88), Vanguard (128), Starlight (76), and Quantum (116). The three fast chiptunes use original melodies, square-wave leads, and optional percussion rather than copying a game theme. **Background volume** defaults to 85%, while **Effects volume** remains independent. Both sliders adjust their gain channels immediately without changing mute state, and existing saved track/volume preferences are respected. Both interfaces default to sound on and attempt playback immediately at page load. If browser autoplay policy blocks Web Audio, the first pointer interaction retries automatically. Mute state, track, and both volumes persist in browser `localStorage`.
 
 The C++ engine generates a new rectangular-wall map and new spawn positions on every reset. Wall rectangles have a ten-pixel generation gap and cannot overlap. Spawns avoid walls and use at least 90px of initial separation when space permits. When the fortress is enabled, wall generation and spawn selection preserve a central safety area. Map geometry and positions are included in snapshots and replays.
 
@@ -154,7 +154,7 @@ Enter a new name in **Player name** and click **Rename player**. Names are trimm
 
 ### Changing simulation parameters
 
-The parameter panel applies changes to the current C++ engine and writes `config/match.json`. It does not reset scores. Use **Reset parameters** to restore all defaults.
+The parameter panel applies changes to the current C++ engine and writes `config/match.json`. It does not reset scores. Controls are grouped into **Match basics**, **Bullets & arena rules**, **Central fortress**, and **White ghost**. On page load, the browser captures the current server configuration as the default preset. **Reset parameters** restores those server-captured values rather than forcing the built-in factory defaults.
 
 | Control | JSON field | Default | Allowed range | Effect |
 | --- | --- | ---: | --- | --- |
@@ -165,6 +165,7 @@ The parameter panel applies changes to the current C++ engine and writes `config
 | Bullet speed | `bullet_speed` | 340 | 20–2000 | Speed used by newly fired bullets |
 | Fire cooldown | `bullet_cooldown` | 0.55 | 0–10 | Minimum seconds between accepted shots |
 | Bullet damage | `bullet_damage` | 25 | 1–100 | HP removed by a bullet hit |
+| Knockback (px) | `bullet_knockback` | 6 | 0–200 | Short recoil impulse over about 120 ms; 0 disables it |
 | Collision damage | `collision_damage` | 200 | 1–10000 | HP removed from both units in tank-tank or tank-fortress contact |
 | Bullets per tank | `ammo_limit` | 30 | 0–999 | Initial/current finite ammunition; firing stops at zero |
 | Unlimited ammo | `ammo_infinite` | false | boolean | Never decrement ammunition; display `∞` |
@@ -175,6 +176,16 @@ The parameter panel applies changes to the current C++ engine and writes `config
 | Fortress initial burst cooldown | `fortress_cooldown` | 0.28 | 0.05–5 | Initial interval \(t\), interpolated to the final interval |
 | Fortress final burst cooldown | `fortress_final_cooldown` | 0.4 | 0.05–5 | Final interval \(f\), reached at match end |
 | Fortress turret turn rate | `fortress_turn_rate` | 2.4 | 0.2–12 | Maximum turret rotation in radians per second |
+| Ghost count | `ghost_count` | 1 | 0–10 | Number of independent ghosts; 0 disables the hazard |
+| Ghost speed | `ghost_speed` | 45 | 0–200 | Ghost movement in pixels per second |
+| Ghost contact damage | `ghost_damage` | 300 | 1–10000 | Damage applied only by solid ghost contact |
+| Ghost fade seconds | `ghost_fade_seconds` | 1.5 | 0.1–10 | Duration of each fade-in and fade-out |
+| Ghost solid seconds | `ghost_solid_seconds` | 6 | 0.2–60 | Time the ghost remains fully solid and dangerous |
+| Hidden min/max seconds | `ghost_hidden_min_seconds`, `ghost_hidden_max_seconds` | 8–15 | 0–120 each; min ≤ max | Random delay before each new appearance |
+| Ghost collision range | `ghost_collision_range` | 32 | 5–100 | Solid-contact range in pixels |
+| Ghost hit cooldown | `ghost_hit_cooldown` | 1 | 0.05–10 | Minimum seconds between hits on the same tank |
+
+A bullet hit also applies the configured **bullet_knockback** impulse in the normalized bullet direction. The default is a subtle 6px displacement spread over about 120 ms. Recoil uses the same wall-sliding and map-boundary collision checks as ordinary movement, so it cannot push a tank through a wall. The fixed fortress never moves, and a destroyed tank does not continue moving. `HIT` events include the configured distance, while tank snapshots expose the remaining impulse and direction for rendering and replay. Set the parameter to 0 to disable recoil entirely.
 
 The default rule requires near-contact: the tank has a 15px collision half-width and receives damage only when its outer collision edge is within **2px** of a wall or map boundary. Ordinary nearby movement is safe; a stationary tank also loses HP if it remains in that narrow band. Larger custom ranges can be selected deliberately. Twelve tactical/defensive Python presets move normally near walls without an active warning and prioritize escape only when `wall_touching` becomes true. Hunter, Brawler, Berserker, and Avenger intentionally ignore wall damage, but relocate instead of wasting ammunition when a wall blocks the direct shot. Custom strategies should choose and document their damage behavior explicitly, and may use visible wall rectangles for line-of-sight checks.
 
@@ -185,6 +196,10 @@ Every reset generates a fresh set of non-overlapping rectangular walls and new s
 During play, each ordinary tank accumulates `idle_seconds` whenever its actual displacement in a tick is below 0.5px. At the start of each attack cycle, the fortress uniformly selects one random living ordinary player and retains that target while aiming. If the target dies, it draws another. After a shot completes, the target is released so the next cycle draws again; the same player may be selected consecutively by chance. `shots_fired` and `attack_rate` remain informational fields but no longer affect target choice. Its turret rotates toward the target bearing by at most `fortress_turn_rate * tick_seconds` per tick, including during cooldown. It fires only after the turret has actually reached that bearing and cooldown is zero; there is no instant aim-and-fire jump. Canvas interpolates the shortest angular arc between snapshots. Each burst fires three rounds at `-0.13`, `0`, and `+0.13` radians around the aligned bearing. All sixteen default strategies exclude the fortress from target selection and include a closest-approach evasion wrapper for `owner_id=FORT` rounds. When such a bullet threatens within 0.9 seconds, the wrapper overrides movement with a perpendicular dodge while preserving the underlying firing decision. A separate body-collision layer activates within 95px of the fortress: it evaluates eight movement directions, rejects wall and map-boundary candidates, and chooses the move that increases distance from the lethal 40px collision zone. Body avoidance takes priority over bullet dodging when both threats coincide. Fortress bullets have `ignore_walls: true` and cross interior walls, but are removed when they leave the map. Ordinary player bullets still collide with walls normally.
 
 The fortress does not enter permanent rankings, recent player lists, the living-player count, or the elimination condition. If it destroys every ordinary player, the match is a draw: the fortress cannot win. When an ordinary winner survives, the control page displays a tank model using the authoritative winner's ID, color, and name; this animation does not calculate the result.
+
+### White ghost lifecycle and damage
+
+The independent white ghost starts hidden for a random delay, fades in, becomes fully solid, fades out, and repeats. `ghost_count` selects 0–10 ghosts; 0 disables the hazard. Each ghost has a unique ID, spawn point, phase timer, movement direction, and per-tank contact cooldown, so they do not share a lifecycle. It drifts slowly with wall/boundary checks. Ordinary bullets pass through it without causing damage or producing a hit event. Only the **solid** phase can damage an ordinary tank on contact, with a per-tank cooldown to prevent damage on every tick. `GHOST_HIT` events report the individual ghost ID, target, and damage; no kill is awarded to the ghost. It is not a player, does not appear in `snapshot.tanks`, and never changes client, living-player, winner, or ranking counts. Its replay record contains every ghost's ID, phase, opacity, position, speed, collision range, and all timing parameters. Existing hazard-avoidance strategies see it as a hazard, not a firing target.
 
 ## 5. Python strategy format
 
@@ -431,6 +446,12 @@ Returns the latest completed replay in `tank-arena-replay-v1` format. If no comp
 ```bash
 curl -o replay.json https://huchq.cn:10004/api/replays/latest
 ```
+
+### `GET /api/history` and `GET /api/replays/<replay-id>`
+
+`/api/history` returns the newest 30 settlements with `replay_id` and `replay_available`. `/api/replays/<replay-id>` serves that exact replay or HTTP 404. IDs are strings so 19-digit nanosecond timestamps remain exact in browsers. New settlements store the ID explicitly; older records are matched to the nearest existing replay timestamp without modifying the archive.
+
+Open `/history` for the interactive archive, or `/history?id=<replay-id>` for a shareable match link. The player supports play/pause, frame stepping, seeking, 0.5×/1×/2×/4× speed, and **Copy replay link**. **Recent match history** tables and settlement entries on both interfaces link to the same replay URL.
 
 ## 7. WebSocket protocol
 

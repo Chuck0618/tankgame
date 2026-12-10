@@ -47,6 +47,8 @@ void Engine::reset() {
         tanks.push_back(std::move(tank));
     }
     add_fortress();
+    ghost_sequence = 0;
+    reset_ghost();
     bullets.clear(); events.clear(); snapshots.clear();
     frame_id = 1; bullet_sequence = 0; status = "waiting";
     time_left = config.match_seconds; match_result = nullptr;
@@ -136,6 +138,118 @@ void Engine::sync_fortress() {
     }
 }
 
+void Engine::reset_ghost() {
+    ghosts.clear();
+    for (int i = 0; i < config.ghost_count; ++i) {
+        Ghost ghost;
+        ghost.id = "GHOST" + std::to_string(++ghost_sequence);
+        ghost.enabled = true;
+        ghost.speed = config.ghost_speed;
+        ghost.phase = "hidden";
+        ghost.phase_left = random_hidden_delay() + i * 0.35;
+        ghost_spawn(ghost);
+        ghosts.push_back(std::move(ghost));
+    }
+}
+
+void Engine::sync_ghost() {
+    if (static_cast<int>(ghosts.size()) > config.ghost_count) ghosts.erase(ghosts.begin() + config.ghost_count, ghosts.end());
+    while (static_cast<int>(ghosts.size()) < config.ghost_count) {
+        Ghost ghost;
+        ghost.id = "GHOST" + std::to_string(++ghost_sequence);
+        ghost.enabled = true; ghost.speed = config.ghost_speed; ghost.phase = "hidden";
+        ghost.phase_left = random_hidden_delay(); ghost_spawn(ghost);
+        ghosts.push_back(std::move(ghost));
+    }
+    for (auto &ghost : ghosts) {
+        ghost.enabled = true;
+        ghost.speed = config.ghost_speed;
+        if (ghost.phase == "hidden") ghost.phase_left = std::min(ghost.phase_left, random_hidden_delay());
+        else if (ghost.phase == "solid") ghost.phase_left = std::min(ghost.phase_left, config.ghost_solid_seconds);
+        else ghost.phase_left = std::min(ghost.phase_left, config.ghost_fade_seconds);
+    }
+}
+
+double Engine::random_hidden_delay() {
+    const auto [minimum, maximum] = std::minmax(config.ghost_hidden_min_seconds, config.ghost_hidden_max_seconds);
+    return std::uniform_real_distribution<double>(minimum, maximum)(rng);
+}
+
+void Engine::ghost_spawn(Ghost &ghost) {
+    std::uniform_real_distribution<double> xs(55.0, config.width - 55.0);
+    std::uniform_real_distribution<double> ys(55.0, config.height - 55.0);
+    for (int attempt = 0; attempt < 400; ++attempt) {
+        const double x = xs(rng), y = ys(rng);
+        if (!blocked(x, y, 24)) { ghost.x = x; ghost.y = y; return; }
+    }
+    ghost.x = 60; ghost.y = 60;
+    if (blocked(ghost.x, ghost.y, 24)) { ghost.x = config.width / 2; ghost.y = config.height / 2; }
+}
+
+json Engine::ghost_dict(const Ghost &ghost) const {
+    return {{"id", ghost.id}, {"name", "White Ghost"}, {"enabled", ghost.enabled},
+            {"x", round3(ghost.x)}, {"y", round3(ghost.y)}, {"phase", ghost.phase},
+            {"alpha", round3(ghost.alpha)}, {"speed", round3(ghost.speed)},
+            {"damage", config.ghost_damage}, {"collision_range", config.ghost_collision_range},
+            {"phase_left", round3(ghost.phase_left)}};
+}
+
+void Engine::update_ghost(double dt) {
+    for (auto &ghost : ghosts) {
+        for (auto &[id, cooldown] : ghost.contact_cooldowns) cooldown = std::max(0.0, cooldown - dt);
+        ghost.direction_left -= dt;
+        if (ghost.phase != "hidden") {
+            if (ghost.direction_left <= 0) {
+                ghost.angle = std::uniform_real_distribution<double>(-std::acos(-1.0), std::acos(-1.0))(rng);
+                ghost.direction_left = std::uniform_real_distribution<double>(1.2, 2.8)(rng);
+            }
+            const double dx = std::cos(ghost.angle) * ghost.speed * dt;
+            const double dy = std::sin(ghost.angle) * ghost.speed * dt;
+            if (!blocked(ghost.x + dx, ghost.y + dy, 14)) { ghost.x += dx; ghost.y += dy; }
+            else { ghost.angle = std::uniform_real_distribution<double>(-std::acos(-1.0), std::acos(-1.0))(rng); ghost.direction_left = 0.5; }
+        }
+        ghost.phase_left -= dt;
+        if (ghost.phase == "hidden") {
+            ghost.alpha = 0;
+            if (ghost.phase_left <= 0) {
+                ghost_spawn(ghost);
+                ghost.phase = "fade_in"; ghost.phase_left = config.ghost_fade_seconds;
+            }
+        } else if (ghost.phase == "fade_in") {
+            ghost.alpha = config.ghost_fade_seconds > 0
+                ? std::clamp(1.0 - ghost.phase_left / config.ghost_fade_seconds, 0.0, 1.0) : 1.0;
+            if (ghost.phase_left <= 0) { ghost.phase = "solid"; ghost.phase_left = config.ghost_solid_seconds; ghost.alpha = 1; }
+        } else if (ghost.phase == "solid") {
+            ghost.alpha = 1;
+            if (ghost.phase_left <= 0) { ghost.phase = "fade_out"; ghost.phase_left = config.ghost_fade_seconds; }
+        } else if (ghost.phase == "fade_out") {
+            ghost.alpha = config.ghost_fade_seconds > 0
+                ? std::clamp(ghost.phase_left / config.ghost_fade_seconds, 0.0, 1.0) : 0.0;
+            if (ghost.phase_left <= 0) { ghost.phase = "hidden"; ghost.phase_left = random_hidden_delay(); ghost.alpha = 0; }
+        }
+    }
+}
+
+void Engine::collide_ghost() {
+    for (auto &ghost : ghosts) {
+        if (ghost.phase != "solid") continue;
+        for (auto &tank : tanks) {
+            if (tank.fortress || !tank.alive) continue;
+            if (std::abs(tank.x - ghost.x) > config.ghost_collision_range ||
+                std::abs(tank.y - ghost.y) > config.ghost_collision_range) continue;
+            if (ghost.contact_cooldowns[tank.id] > 0) continue;
+            ghost.contact_cooldowns[tank.id] = config.ghost_hit_cooldown;
+            tank.hp = std::max(0, tank.hp - static_cast<int>(std::round(config.ghost_damage)));
+            events.push_back({{"type", "GHOST_HIT"}, {"source", ghost.id}, {"target", tank.id},
+                              {"damage", config.ghost_damage}, {"hp", tank.hp}});
+            if (tank.hp == 0) {
+                tank.alive = false; ++tank.deaths;
+                events.push_back({{"type", "DESTROY"}, {"source", ghost.id}, {"target", tank.id}});
+            }
+        }
+    }
+}
+
 int Engine::living_players() const {
     return std::count_if(tanks.begin(), tanks.end(), [](const Tank &tank) { return !tank.fortress && tank.alive; });
 }
@@ -172,6 +286,8 @@ json Engine::tank_dict(const Tank &tank) const {
         {"ammo", (tank.fortress || config.ammo_infinite) ? json(nullptr) : json(tank.ammo)},
         {"ammo_infinite", tank.fortress || config.ammo_infinite}, {"wall_touching", tank.wall_touching},
         {"fortress", tank.fortress}, {"idle_seconds", round3(tank.idle_seconds)},
+        {"knockback_x", round3(tank.knockback_x)}, {"knockback_y", round3(tank.knockback_y)},
+        {"knockback_left", round3(tank.knockback_left)},
     };
     if (tank.fortress) {
         result["aim_target_id"] = tank.aim_target_id;
@@ -198,14 +314,27 @@ json Engine::state_for(const std::string &tank_id) const {
         item["distance"] = round3(std::hypot(enemy.x - me->x, enemy.y - me->y));
         enemies.push_back(std::move(item));
     }
+    for (const auto &ghost : ghosts) {
+        if (ghost.phase == "hidden") continue;
+        json hazard = ghost_dict(ghost);
+        hazard["fortress"] = true;  // Existing hazard-avoidance code treats the ghost as a hazard, never a target.
+        hazard["ghost"] = true; hazard["alive"] = true; hazard["connected"] = true;
+        hazard["hp"] = 0; hazard["max_hp"] = 0; hazard["ammo"] = nullptr;
+        hazard["ammo_infinite"] = true; hazard["wall_touching"] = false; hazard["idle_seconds"] = 0;
+        hazard["distance"] = round3(std::hypot(ghost.x - me->x, ghost.y - me->y));
+        enemies.push_back(std::move(hazard));
+    }
     json bullet_list = json::array();
     for (const auto &bullet : bullets) bullet_list.push_back(bullet_dict(bullet));
     json wall_list = json::array();
     for (const auto &wall : walls) wall_list.push_back({{"x", wall.x}, {"y", wall.y}, {"w", wall.w}, {"h", wall.h}});
+    json ghost_list = json::array();
+    for (const auto &ghost : ghosts) ghost_list.push_back(ghost_dict(ghost));
     return {{"type", "STATE_UPDATE"}, {"frame_id", frame_id}, {"time_left", round3(time_left)},
             {"map_width", config.width}, {"map_height", config.height},
             {"me", tank_dict(*me)}, {"enemies", std::move(enemies)},
-            {"bullets", std::move(bullet_list)}, {"walls", std::move(wall_list)}};
+            {"bullets", std::move(bullet_list)}, {"walls", std::move(wall_list)},
+            {"ghosts", std::move(ghost_list)}};
 }
 
 json Engine::snapshot() const {
@@ -215,10 +344,13 @@ json Engine::snapshot() const {
     for (const auto &bullet : bullets) bullet_list.push_back(bullet_dict(bullet));
     json wall_list = json::array();
     for (const auto &wall : walls) wall_list.push_back({{"x", wall.x}, {"y", wall.y}, {"w", wall.w}, {"h", wall.h}});
+    json ghost_list = json::array();
+    for (const auto &ghost : ghosts) ghost_list.push_back(ghost_dict(ghost));
     return {{"type", "GAME_SNAPSHOT"}, {"frame_id", frame_id}, {"time_left", round3(time_left)},
             {"status", status}, {"map_width", config.width}, {"map_height", config.height},
             {"walls", std::move(wall_list)}, {"tanks", std::move(tank_list)},
-            {"bullets", std::move(bullet_list)}, {"events", events}, {"result", match_result}};
+            {"bullets", std::move(bullet_list)}, {"ghosts", std::move(ghost_list)},
+            {"events", events}, {"result", match_result}};
 }
 
 bool Engine::blocked(double x, double y, double half) const {
@@ -230,6 +362,27 @@ bool Engine::blocked(double x, double y, double half) const {
     return false;
 }
 
+void Engine::move_delta(Tank &tank, double dx, double dy) {
+    if (!blocked(tank.x + dx, tank.y + dy)) { tank.x += dx; tank.y += dy; }
+    else if (dx != 0 && !blocked(tank.x + dx, tank.y)) tank.x += dx;
+    else if (dy != 0 && !blocked(tank.x, tank.y + dy)) tank.y += dy;
+}
+
+void Engine::apply_knockback(double dt) {
+    for (auto &tank : tanks) {
+        if (tank.fortress || !tank.alive) continue;
+        if (config.bullet_knockback <= 0) {
+            tank.knockback_left = tank.knockback_x = tank.knockback_y = 0;
+            continue;
+        }
+        if (tank.knockback_left <= 0) continue;
+        const double step = std::min(dt, tank.knockback_left);
+        move_delta(tank, tank.knockback_x * step, tank.knockback_y * step);
+        tank.knockback_left = std::max(0.0, tank.knockback_left - dt);
+        if (tank.knockback_left <= 0) tank.knockback_x = tank.knockback_y = 0;
+    }
+}
+
 void Engine::move_tank(Tank &tank, const std::string &direction) {
     auto found = DIRECTIONS.find(direction);
     auto vector = found == DIRECTIONS.end() ? DIRECTIONS.at("STAY") : found->second;
@@ -237,9 +390,7 @@ void Engine::move_tank(Tank &tank, const std::string &direction) {
     if (dx != 0 && dy != 0) { dx *= std::sqrt(.5); dy *= std::sqrt(.5); }
     const double scale = config.tank_speed * config.tick_ms / 1000.0;
     dx *= scale; dy *= scale;
-    if (!blocked(tank.x + dx, tank.y + dy)) { tank.x += dx; tank.y += dy; }
-    else if (dx != 0 && !blocked(tank.x + dx, tank.y)) tank.x += dx;
-    else if (dy != 0 && !blocked(tank.x, tank.y + dy)) tank.y += dy;
+    move_delta(tank, dx, dy);
     if (direction != "STAY") {
         tank.angle = direction;
         tank.turret_angle = direction_angle(direction);
@@ -344,7 +495,16 @@ bool Engine::bullet_hit(Bullet &bullet) {
         const int hitbox = tank.fortress ? 27 : 18;
         if (std::abs(bullet.x - tank.x) <= hitbox && std::abs(bullet.y - tank.y) <= hitbox) {
             tank.hp = std::max(0, tank.hp - config.bullet_damage);
-            events.push_back({{"type", "HIT"}, {"source", bullet.owner_id}, {"target", tank.id}, {"hp", tank.hp}});
+            const double bullet_speed = std::hypot(bullet.vx, bullet.vy);
+            if (tank.hp > 0 && !tank.fortress && config.bullet_knockback > 0 && bullet_speed > 1e-9) {
+                // A short 120 ms impulse gives a subtle 6 px default recoil while
+                // preserving wall sliding and never displacing the fixed fortress.
+                tank.knockback_x = bullet.vx / bullet_speed * (config.bullet_knockback / 0.12);
+                tank.knockback_y = bullet.vy / bullet_speed * (config.bullet_knockback / 0.12);
+                tank.knockback_left = 0.12;
+            }
+            events.push_back({{"type", "HIT"}, {"source", bullet.owner_id}, {"target", tank.id},
+                              {"hp", tank.hp}, {"knockback", config.bullet_knockback}});
             if (tank.hp == 0) {
                 tank.alive = false; ++tank.deaths;
                 if (auto owner = by_id(bullet.owner_id)) ++owner->kills;
@@ -454,6 +614,7 @@ json Engine::step(const std::unordered_map<std::string, json> &actions) {
         tank.cooldown = std::max(0.0, tank.cooldown - dt);
         tank.last_x = tank.x; tank.last_y = tank.y;
     }
+    apply_knockback(dt);
     for (auto &tank : tanks) {
         if (!tank.alive || tank.fortress) continue;
         auto found = actions.find(tank.id);
@@ -469,8 +630,9 @@ json Engine::step(const std::unordered_map<std::string, json> &actions) {
         tank.idle_seconds = moved < 0.5 ? tank.idle_seconds + dt : 0.0;
     }
     update_fortress();
+    update_ghost(dt);
     apply_wall_damage(dt);
-    move_bullets(); collide_tanks();
+    move_bullets(); collide_ghost(); collide_tanks();
     time_left = std::max(0.0, time_left - dt); ++frame_id;
     if (time_left <= 0 || living_players() <= 1) finish(time_left <= 0 ? "time" : "elimination");
     auto current = snapshot(); snapshots.push_back(current.dump()); return current;
@@ -535,6 +697,7 @@ json Engine::replay() const {
                 {"match_seconds", config.match_seconds}, {"tank_speed", config.tank_speed},
                 {"bullet_speed", config.bullet_speed}, {"bullet_cooldown", config.bullet_cooldown},
                 {"bullet_damage", config.bullet_damage}, {"collision_damage", config.collision_damage},
+                {"bullet_knockback", config.bullet_knockback},
                 {"max_hp", config.max_hp},
                 {"ammo_limit", config.ammo_limit}, {"ammo_infinite", config.ammo_infinite},
                 {"wall_damage_rate", config.wall_damage_rate},
@@ -543,7 +706,14 @@ json Engine::replay() const {
                 {"fortress_hp", config.fortress_hp},
                 {"fortress_cooldown", config.fortress_cooldown},
                 {"fortress_final_cooldown", config.fortress_final_cooldown},
-                {"fortress_turn_rate", config.fortress_turn_rate}};
+                {"fortress_turn_rate", config.fortress_turn_rate},
+                {"ghost_count", config.ghost_count}, {"ghost_speed", config.ghost_speed},
+                {"ghost_damage", config.ghost_damage}, {"ghost_fade_seconds", config.ghost_fade_seconds},
+                {"ghost_solid_seconds", config.ghost_solid_seconds},
+                {"ghost_hidden_min_seconds", config.ghost_hidden_min_seconds},
+                {"ghost_hidden_max_seconds", config.ghost_hidden_max_seconds},
+                {"ghost_collision_range", config.ghost_collision_range},
+                {"ghost_hit_cooldown", config.ghost_hit_cooldown}};
     json frames = json::array();
     for (const auto &encoded : snapshots) frames.push_back(json::parse(encoded));
     return {{"format", "tank-arena-replay-v1"}, {"config", std::move(cfg)},

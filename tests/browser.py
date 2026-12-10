@@ -207,7 +207,7 @@ with sync_playwright() as p:
         page.wait_for_function('window.__arenaProbe().musicStep>=4')
         assert page.locator('#musicTrackBtn').count() == 0
         assert page.locator('#musicTrack option').count() == 10
-        assert probe()['musicTrackCount'] == 10
+        assert probe()['musicTrackCount'] == 13
         for track in ['glacier', 'neon-circuit', 'vanguard']:
             page.select_option('#musicTrack', track)
             page.wait_for_function(f"window.__arenaProbe().musicTrack==='{track}' && window.__arenaProbe().musicPlaying===true")
@@ -365,7 +365,7 @@ with sync_playwright() as p:
         spectator.wait_for_function('window.__arenaProbe().musicVolume===0.25 && window.__arenaProbe().effectsVolume===0.65')
         spectator.locator('#spectatorMuteBtn').click()
         spectator.wait_for_function('window.__arenaProbe().muted===true')
-        assert probe()['musicVolume'] == 0.35 and probe()['effectsVolume'] == 0.4 and probe()['muted'] is False and probe()['musicTrack'] == 'pulse'
+        assert probe()['musicVolume'] == 0.35 and probe()['effectsVolume'] == 0.4 and probe()['muted'] is False and probe()['musicTrack'] == 'pixel-sprint'
         spectator.locator('#spectatorMuteBtn').click()
         spectator.wait_for_function('window.__arenaProbe().muted===false && window.__arenaProbe().musicPlaying===true')
         assert probe()['musicVolume'] == 0.35 and probe()['effectsVolume'] == 0.4 and probe()['muted'] is False
