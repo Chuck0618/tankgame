@@ -123,7 +123,7 @@ Each ordinary player's Competitors row has a color band in that player's tank co
 
 ### Selecting the actual participants
 
-Under **Match entry**, select any 2–8 of the eight hosted players and click **Apply players & restart**. This immediately creates a fresh map and match with exactly those entrants. All eight Python processes remain connected; unselected players become standby carriers and retain their code, names, and permanent records. **Select first four** edits the local selection only; confirm with the apply button.
+Under **Match entry**, tick the checkbox in front of any 2–8 of the eight hosted player tabs, then click **Apply players & restart**. This immediately creates a fresh map and match with exactly those entrants. All eight Python processes remain connected; unticked players become standby carriers and retain their code, names, and permanent records. **Select first four** edits the local selection only; confirm with the apply button.
 
 ### Automatic start, restart, and music
 
@@ -136,11 +136,10 @@ The C++ engine generates a new rectangular-wall map and new spawn positions on e
 ### Editing a player
 
 1. Select a player tab.
-2. Choose a preset in the drop-down.
-3. Click **Load preset into editor**.
-4. Edit the complete Python source in the textarea.
-5. Click **Save and apply**.
-6. Use **Restore slot preset** to restore that player's distinctive default preset.
+2. Choose a preset in the drop-down; it loads into the editor.
+3. Edit the complete Python source in the textarea.
+4. Click **Save and apply**.
+5. Use **Restore slot preset** to restore that player's distinctive default preset.
 
 Autopilot and firing are permanently enabled. There are no disable checkboxes, and the server normalizes legacy `enabled: false` or `fire: false` configuration values to `true`.
 
@@ -437,7 +436,7 @@ Returns permanent, name-keyed statistics sorted by win rate, wins, kills, and na
 }
 ```
 
-`history` is newest-first and capped at 30 matches. `ended_at` is Unix time in milliseconds. A draw has `winner_name: null`. The player details contain only real entrants, never the fortress. These records power both the settlement overlay and the **Recent match history** table.
+`history` is newest-first and capped at 20 matches. `ended_at` is Unix time in milliseconds. A draw has `winner_name: null`. The player details contain only real entrants, never the fortress. These records power both the settlement overlay and the **Recent match history** table.
 
 ### `GET /api/replays/latest`
 
@@ -449,7 +448,7 @@ curl -o replay.json https://huchq.cn:10004/api/replays/latest
 
 ### `GET /api/history` and `GET /api/replays/<replay-id>`
 
-`/api/history` returns the newest 30 settlements with `replay_id` and `replay_available`. `/api/replays/<replay-id>` serves that exact replay or HTTP 404. IDs are strings so 19-digit nanosecond timestamps remain exact in browsers. New settlements store the ID explicitly; older records are matched to the nearest existing replay timestamp without modifying the archive.
+`/api/history` returns the newest 20 settlements with `replay_id` and `replay_available`. `/api/replays/<replay-id>` serves that exact replay or HTTP 404. IDs are strings so 19-digit nanosecond timestamps remain exact in browsers. New settlements store the ID explicitly; older records are matched to the nearest existing replay timestamp without modifying the archive.
 
 Open `/history` for the interactive archive, or `/history?id=<replay-id>` for a shareable match link. The player supports play/pause, frame stepping, seeking, 0.5×/1×/2×/4× speed, and **Copy replay link**. **Recent match history** tables and settlement entries on both interfaces link to the same replay URL.
 
@@ -488,41 +487,7 @@ For a standby carrier, `tank_id` is `null` and `active` is `false`. Entry-list c
 
 ### State delivery: `STATE_UPDATE`
 
-Each tick includes the global frame, map, own tank, living enemies with precomputed distance, all bullets, all walls, and the ghost array. See `docs/PROTOCOL.md` for the complete field reference and a modifiable strategy example.
-
-Important fields for strategy code:
-
-- `me`: your tank's position, HP, exact turret bearing, cooldown, ammunition, `wall_touching`, and recoil vector (`knockback_x`, `knockback_y`, `knockback_left`).
-- `enemies`: living ordinary players and visible hazards with `distance`. Fortress entries have `fortress: true`; ghosts additionally have `ghost: true`. Filter both out of ordinary attack selection.
-- `bullets`: each bullet's position, `vx`/`vy`, owner, and `ignore_walls`. Use predicted closest approach when dodging.
-- `walls`: solid `{x,y,w,h}` rectangles for collision and line-of-sight checks.
-- `ghosts`: every enabled ghost's ID, position, `phase`, `alpha`, `speed`, `damage`, `collision_range`, and `phase_left`.
-
-The ghost phases are `hidden`, `fade_in`, `solid`, and `fade_out`. Only `solid` permits contact damage. `alpha` controls opacity only. Ghosts are immune to bullets and must not be selected as ordinary attack targets. `collision_range` is an axis-aligned threshold: the engine compares `abs(dx)` and `abs(dy)` separately. `phase_left` is the number of seconds to the next transition.
-
-A small decision template is:
-
-```python
-def decide(state):
-    me = state["me"]
-    dangerous = [g for g in state.get("ghosts", []) if g.get("phase") == "solid"]
-    if dangerous:
-        ghost = min(dangerous, key=lambda g: (me["x"]-g["x"])**2 + (me["y"]-g["y"])**2)
-        distance = ((me["x"]-ghost["x"])**2 + (me["y"]-ghost["y"])**2) ** 0.5
-        if distance <= ghost["collision_range"] + 15:
-            dx, dy = me["x"] - ghost["x"], me["y"] - ghost["y"]
-            if abs(dx) > abs(dy):
-                return {"move": "W" if dx > 0 else "E", "fire": False}
-            return {"move": "N" if dy > 0 else "S", "fire": False}
-    enemies = [e for e in state.get("enemies", []) if not e.get("fortress") and not e.get("ghost")]
-    if enemies:
-        target = min(enemies, key=lambda e: e["distance"])
-        if me.get("cooldown_ready", False) and target["distance"] < 300:
-            return {"move": "STAY", "fire": True, "target_id": target["id"]}
-    return {"move": "STAY", "fire": False}
-```
-
-Use `state.get("ghosts", [])` so the strategy also works when ghosts are disabled or absent. `docs/PROMPTS.md` adds testing and review checklists for new strategies.
+Each tick includes the global frame, map, own tank, living enemies with precomputed distance, all bullets, and all walls. See the state-field section above for the complete object semantics.
 
 ### Action reply: `ACTION_REPLY`
 
@@ -576,7 +541,7 @@ The engine never waits for an AI response. It sends state, accepts asynchronous 
 
 ## 8. Permanent rankings and renaming
 
-`data/stats.json` is written after each completed match and loaded at process startup. Records are keyed by **player name**, not by client process, WebSocket connection, or tank ID. `data/history.json` separately stores the newest 30 structured settlements, including winner, reason, frame count, duration, and each entrant's final HP, kills, deaths, and survival state.
+`data/stats.json` is written after each completed match and loaded at process startup. Records are keyed by **player name**, not by client process, WebSocket connection, or tank ID. `data/history.json` separately stores the newest 20 structured settlements, including winner, reason, frame count, duration, and each entrant's final HP, kills, deaths, and survival state.
 
 Each settled match awards 4 points to first place, 2 to second, 1 to third, and 0 thereafter. Living players rank first, followed by kills descending, HP descending, and deaths ascending. Exact ties share placement and points, with skipped competition ranks such as 1, 1, 3. An all-destroyed draw awards no placement points. The fortress is excluded. Points accumulate permanently by player name and transfer on rename.
 
@@ -623,7 +588,7 @@ Open `/spectator`, or use the **Spectator view** link in the control-room header
 https://huchq.cn:10004/spectator
 ```
 
-It contains no start, pause, restart, strategy, parameter, or rename controls. Its audio-only mute button and background/effects volume sliders control spectator sound, including match effects, and never send game commands. Preferences use `tankArenaSpectator.muted`, `tankArenaSpectator.musicTrack`, `tankArenaSpectator.musicVolume`, and `tankArenaSpectator.effectsVolume`, independently of the control room's `tankArena.*` values. Its `/ws/spectator` channel is also marked read-only on the server, so forged `CONTROL` messages are ignored. The spectator page uses the same `ArenaRenderer.addEvents` pipeline as the control room, including muzzle particles, wall-damage particles, destruction effects, and coordinate-positioned wall-impact sparks. Below the arena it includes the full permanent rankings and latest-30-match history tables from `/api/rankings`. At settlement it refreshes both tables and displays a read-only overlay with the authoritative winner or draw, settlement reason and frame count, each current entrant's career wins/win rate/matches, and the automatic-restart countdown. The overlay hides when the fresh match starts, and no control button is added.
+It contains no start, pause, restart, strategy, parameter, or rename controls. Its audio-only mute button and background/effects volume sliders control spectator sound, including match effects, and never send game commands. Preferences use `tankArenaSpectator.muted`, `tankArenaSpectator.musicTrack`, `tankArenaSpectator.musicVolume`, and `tankArenaSpectator.effectsVolume`, independently of the control room's `tankArena.*` values. Its `/ws/spectator` channel is also marked read-only on the server, so forged `CONTROL` messages are ignored. The spectator page uses the same `ArenaRenderer.addEvents` pipeline as the control room, including muzzle particles, wall-damage particles, destruction effects, and coordinate-positioned wall-impact sparks. Below the arena it includes the full permanent rankings and latest-20-match history tables from `/api/rankings`. At settlement it refreshes both tables and displays a read-only overlay with the authoritative winner or draw, settlement reason and frame count, each current entrant's career wins/win rate/matches, and the automatic-restart countdown. The overlay hides when the fresh match starts, and no control button is added.
 
 ## 11. Testing and verification
 

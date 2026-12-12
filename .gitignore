@@ -6,6 +6,10 @@ logs/
 build/
 data/stats.json
 data/history.json
+data/*.json
 replays/
+node_modules/
 *.log
+*.tmp
+*.bak-*
 .DS_Store

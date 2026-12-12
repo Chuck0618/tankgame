@@ -1,18 +1,22 @@
 {
   "active": [
-    "GPT",
+    "老王",
     "Claude",
-    "Gemini",
-    "DeepSeek"
+    "kimi",
+    "Chuck",
+    "Qwen",
+    "Sniper",
+    "GLM",
+    "阿满"
   ],
   "names": [
-    "GPT",
+    "老王",
     "Claude",
-    "Gemini",
-    "DeepSeek",
+    "kimi",
+    "Chuck",
     "Qwen",
-    "Kimi",
-    "Grok",
-    "Copilot"
+    "Sniper",
+    "GLM",
+    "阿满"
   ]
 }

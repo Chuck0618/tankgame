@@ -1,0 +1,30 @@
+{
+  "listen": [
+    ":10004"
+  ],
+  "automatic_https": {
+    "disable_redirects": true
+  },
+  "routes": [
+    {
+      "handle": [
+        {
+          "handler": "reverse_proxy",
+          "upstreams": [
+            {
+              "dial": "127.0.0.1:8000"
+            }
+          ]
+        }
+      ],
+      "match": [
+        {
+          "host": [
+            "huchq.cn"
+          ]
+        }
+      ],
+      "terminal": true
+    }
+  ]
+}

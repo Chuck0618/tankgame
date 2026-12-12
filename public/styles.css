@@ -20,21 +20,6 @@
 .connection-item.standby .dot{background:#7f91ad}
 .fortress-row{opacity:.78}
 
-/* Participant selection controls the real engine roster, not the hosted client count. */
-.participant-panel{margin-top:20px;padding:20px;border:1px solid var(--line);background:var(--panel)}
-.participant-heading{display:flex;align-items:center;justify-content:space-between;gap:20px}
-.participant-heading h2{margin:4px 0 3px;font-size:23px}
-.participant-heading p{margin:0;max-width:900px;color:var(--muted);font-size:12px}
-.participant-heading>strong{flex:none;color:var(--accent);font:13px monospace}
-.participant-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0 14px}
-.participant-option{display:flex;align-items:center;gap:10px;min-width:0;min-height:58px;padding:9px 12px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);cursor:pointer}
-.participant-option.selected{border-color:var(--accent);background:#2a2829}
-.participant-option input{flex:none;width:18px;height:18px;accent-color:var(--accent)}
-.participant-option span{min-width:0}
-.participant-option strong,.participant-option small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.participant-option small{color:var(--muted);font-size:10px}
-.participant-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px}
-.participant-actions span{color:var(--muted);font-size:11px}
 .player-tab.entered{box-shadow:inset 0 -2px #ff805455}
 
 /* Settlement contains both career records and recent settled matches. */
@@ -67,13 +52,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @media(max-width:700px){
   .client-overview-heading{align-items:flex-start;flex-direction:column;gap:5px}
   .client-overview .connection-roster{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .participant-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .participant-heading{align-items:flex-start;flex-direction:column;gap:6px}
   .settlement-history{grid-template-columns:1fr}
   .arena-overlay.settled{padding:14px}
 }
 @media(max-width:420px){
-  .participant-grid{grid-template-columns:1fr}
   .connection-item small{font-size:7px}
   .settled .winner-showcase{grid-template-columns:80px minmax(110px,auto)}
   .settled .winner-vehicle{width:80px}
@@ -218,3 +200,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .parameter-group .parameter-grid{padding:0}
 @media(max-width:1000px){.parameter-groups{grid-template-columns:1fr}}
 @media(max-width:600px){.parameter-group{padding:11px 10px}.parameter-group>p{font-size:11px}}
+
+/* Merged participant entry + strategy tabs */
+.participant-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:0 20px 16px}
+.participant-bar strong{color:var(--accent);font:13px monospace}
+.participant-bar span{color:var(--muted);font-size:11px}
+.player-tabs{gap:8px}
+.player-tab{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:8px 14px}
+.player-tab input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--accent)}
+.player-tab .player-tab-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.player-tab.selected{border-color:var(--accent);color:var(--text);background:var(--panel2)}

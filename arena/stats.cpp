@@ -31,6 +31,11 @@ PersistentStats::PersistentStats() {
             for (auto &entry : stored) if (entry.is_object()) history.push_back(std::move(entry));
         }
     }
+    trim_history();
+}
+
+void PersistentStats::trim_history() {
+    if (history.size() > max_history) history.erase(history.begin() + max_history, history.end());
 }
 
 void PersistentStats::save() const {
@@ -84,7 +89,7 @@ void PersistentStats::record_match(const Engine &engine, long long replay_id) {
     };
     if (replay_id > 0) record["replay_id"] = replay_id;
     history.insert(history.begin(), std::move(record));
-    if (history.size() > 30) history.erase(history.begin() + 30, history.end());
+    trim_history();
     save();
 }
 

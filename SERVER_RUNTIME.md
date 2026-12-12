@@ -36,7 +36,7 @@ For browser verification, use a machine with Playwright installed and set `ARENA
 - `config/strategies.json`: all players' current Python code and switches;
 - `config/match.json`: validated match parameters;
 - `data/stats.json`: permanent name-keyed career records;
-- `data/history.json`: newest 30 structured settlements;
+- `data/history.json`: newest 20 structured settlements;
 - `replays/`: completed-match replay files.
 
 Preserve `config/` and `data/` during deployment. `.runtime/`, `build/`, `logs/`, generated `data/` records, and replay files are excluded from source control. Vendored C++ dependencies under `third_party/` require no Boost installation.

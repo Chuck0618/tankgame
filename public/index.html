@@ -97,20 +97,19 @@
       </aside>
     </div>
 
-    <section class="participant-panel" aria-label="Match participants">
-      <div class="participant-heading"><div><span class="eyebrow">MATCH ENTRY</span><h2>Choose the actual participants</h2><p>Select 2–8 hosted players. Applying the entry list starts a fresh match; inactive clients remain connected on standby and keep their Python code.</p></div><strong id="participantCount">4 selected</strong></div>
-      <div class="participant-grid" id="participantGrid"></div>
-      <div class="participant-actions"><button class="button primary" id="applyPlayersBtn" type="button">Apply players &amp; restart</button><button class="button" id="resetPlayersBtn" type="button">Select first four</button><span id="participantStatus" role="status">Changes apply to a fresh match; standby clients stay online.</span></div>
-    </section>
-
-    <section class="strategy-panel" aria-label="Python player strategies">
-      <div class="strategy-heading"><div><span class="eyebrow">PYTHON STRATEGIES · 16 PRESETS</span><h2>Player code</h2><p>The server carries connections and judges physics. Each player's real behavior comes from its independent Python <code>decide(state)</code> code.</p></div><span class="strategy-live">LIVE CLIENT UPDATE</span></div>
-      <div class="player-tabs" id="playerTabs" role="group" aria-label="Select player"></div>
+    <section class="strategy-panel" aria-label="Match participants and Python player strategies">
+      <div class="strategy-heading"><div><span class="eyebrow">MATCH ENTRY · PYTHON STRATEGIES · 16 PRESETS</span><h2>Players and player code</h2><p>Tick the hosted players entering the match, then apply to restart with these entrants. Each player's real behavior comes from its independent Python <code>decide(state)</code> code.</p></div><span class="strategy-live">LIVE CLIENT UPDATE</span></div>
+      <div class="participant-bar">
+        <strong id="participantCount">4 selected</strong>
+        <button class="button primary" id="applyPlayersBtn" type="button">Apply players &amp; restart</button>
+        <button class="button" id="resetPlayersBtn" type="button">Select first four</button>
+        <span id="participantStatus" role="status">Changes apply to a fresh match; standby clients stay online.</span>
+      </div>
+      <div class="player-tabs" id="playerTabs" role="group" aria-label="Select players and player"></div>
       <div class="strategy-workbench">
         <div class="strategy-switches">
           <span class="strategy-always-on">Autopilot and firing always enabled</span>
           <label>Preset <select id="strategyPreset" aria-label="Python strategy preset"></select></label>
-          <button class="button" id="loadPresetBtn" type="button">Load preset into editor</button>
           <label>Player name <input id="playerNameInput" type="text" maxlength="40" autocomplete="off" aria-label="New player name"></label>
           <button class="button" id="renamePlayerBtn" type="button">Rename player</button>
         </div>

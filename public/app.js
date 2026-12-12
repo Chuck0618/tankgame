@@ -179,40 +179,13 @@ function updateParticipantCount() {
   $('applyPlayersBtn').disabled = participantSelection.size < 2 || participantSelection.size > 8;
 }
 
-function renderParticipantGrid(snapshot) {
-  const grid = $('participantGrid');
-  grid.replaceChildren();
-  for (const player of snapshot.roster || []) {
-    const label = document.createElement('label');
-    label.className = 'participant-option' + (participantSelection.has(player.name) ? ' selected' : '');
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox'; checkbox.checked = participantSelection.has(player.name);
-    checkbox.dataset.player = player.name;
-    checkbox.setAttribute('aria-label', `Include ${player.name}`);
-    checkbox.addEventListener('change', () => {
-      if (checkbox.checked) participantSelection.add(player.name);
-      else participantSelection.delete(player.name);
-      participantsDirty = true;
-      label.classList.toggle('selected', checkbox.checked);
-      updateParticipantCount();
-      $('participantStatus').textContent = 'Entry list edited. Apply it to restart with these participants.';
-    });
-    const copy = document.createElement('span');
-    const name = document.createElement('strong'); name.textContent = player.name;
-    const status = document.createElement('small');
-    status.textContent = `${player.preset || 'custom'} · ${player.connected ? 'client online' : 'client offline'}`;
-    copy.append(name, status); label.append(checkbox, copy); grid.append(label);
-  }
-  updateParticipantCount();
-}
-
 function syncParticipantSelection(snapshot) {
   const roster = snapshot.roster || [];
   if (!participantsDirty) participantSelection = new Set(roster.filter(player => player.active).map(player => player.name));
   const key = JSON.stringify(roster.map(player => [player.name, player.connected, player.active, player.preset]));
   if (key !== participantRosterKey) {
     participantRosterKey = key;
-    renderParticipantGrid(snapshot);
+    renderPlayerTabs();
   } else updateParticipantCount();
 }
 
@@ -462,7 +435,7 @@ $('resetPlayersBtn').addEventListener('click', () => {
   participantSelection = new Set(names.slice(0, 4));
   participantsDirty = true;
   participantRosterKey = '';
-  if (lastLive) renderParticipantGrid(lastLive);
+  renderPlayerTabs();
   $('participantStatus').textContent = 'First four selected locally. Press Apply players & restart to confirm.';
 });
 
@@ -482,13 +455,30 @@ function renderPlayerTabs() {
   const tabs = $('playerTabs'); tabs.replaceChildren();
   for (const name of Object.keys(strategyPlayers)) {
     const button = document.createElement('button');
-    button.type = 'button'; button.className = 'player-tab'; button.textContent = name;
-    button.dataset.player = name;
+    button.type = 'button'; button.className = 'player-tab'; button.dataset.player = name;
     button.setAttribute('aria-pressed', String(name === selectedPlayer));
-    button.addEventListener('click', () => { selectedPlayer = name; renderPlayerTabs(); renderStrategyEditor(); if (lastLive) updatePlayerConnections(lastLive); });
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox'; checkbox.dataset.player = name;
+    checkbox.checked = participantSelection.has(name);
+    checkbox.setAttribute('aria-label', `Include ${name} in the match`);
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) participantSelection.add(name);
+      else participantSelection.delete(name);
+      participantsDirty = true;
+      button.classList.toggle('selected', checkbox.checked);
+      updateParticipantCount();
+      $('participantStatus').textContent = 'Entry list edited. Apply to restart with these participants.';
+    });
+    const label = document.createElement('span'); label.className = 'player-tab-name'; label.textContent = name;
+    button.append(checkbox, label);
+    button.addEventListener('click', event => {
+      if (event.target === checkbox) return;
+      selectedPlayer = name; renderPlayerTabs(); renderStrategyEditor(); if (lastLive) updatePlayerConnections(lastLive);
+    });
     tabs.append(button);
   }
   if (lastLive) updatePlayerConnections(lastLive, true);
+  updateParticipantCount();
 }
 
 function renderStrategyEditor() {
@@ -534,12 +524,13 @@ async function loadStrategies() {
   }
 }
 
-$('loadPresetBtn').addEventListener('click', () => {
+function applyPresetToEditor() {
   const preset = strategyPresets.find(item => item.id === $('strategyPreset').value);
   if (!preset) return;
   $('strategyCode').value = preset.code;
   $('strategyStatus').textContent = `${preset.label}: ${preset.description} Save to apply this source to the client.`;
-});
+}
+$('strategyPreset').addEventListener('change', applyPresetToEditor);
 
 $('saveStrategyBtn').addEventListener('click', async () => {
   if (!selectedPlayer) return;
