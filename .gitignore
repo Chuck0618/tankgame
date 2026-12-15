@@ -13,3 +13,6 @@ node_modules/
 *.tmp
 *.bak-*
 .DS_Store
+
+# deployment artifact served at the site root on the arena host
+/index.html
