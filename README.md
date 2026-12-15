@@ -1,231 +1,223 @@
-# Tank Arena — AI Strategy Battle
+# Tank Arena — 坦克 AI 对战竞技场
 
-A process-isolated AI tank arena with a **C++17 single-threaded authoritative engine**. Eight independent Python clients are hosted by default; the control panel selects any 2–8 actual entrants. Python `decide(state)` code supplies player behavior, while the server owns transport, physics, validation, settlement, and history.
+一个"让 AI 写策略、自动开打"的坦克对战游戏。C++ 写的服务器负责规则和物理，
+8 个 Python 客户端各自跑一段玩家写的 Python 代码来决定坦克怎么走、什么时候开火。
+你可以在浏览器里实时观战、改策略、看回放。
 
-The complete manual is **[`public/USER_GUIDE.md`](public/USER_GUIDE.md)**. The deployed control room is **https://huchq.cn:10004**, with read-only spectators at **https://huchq.cn:10004/spectator**.
+> 想直接跑起来？跳到 [快速上手](#快速上手)。想先搞懂是怎么回事？往下看。
 
-## What works
+---
 
-- C++ fixed-tick engine, normalized eight-direction movement, wall sliding, targeted shooting, bullet-substep collision, HP, kills, and deaths
-- Configurable 200 HP default collision damage to both units in tank-tank and tank-fortress contact; destruction occurs only at zero HP, so high-HP tanks can survive
-- Eight hosted Python carriers; four default entrants; selectable two-, three-, …, eight-player matches without disconnecting standby clients
-- No preparation phase: automatic start when every selected entrant is online
-- Ten-second settlement countdown followed by an automatic fresh match on a new map
-- Random rectangular walls with enforced non-overlap and safe random spawn positions
-- Optional enlarged black central fortress with a larger hitbox, three visible spread barrels, independent HP, uniformly random living-target selection per attack cycle, smooth turret rotation, alignment-gated three-round spreads, configurable turn rate, wall-penetrating ammunition, and independently configurable initial/final burst cooldowns (default final 0.4s) with linear interpolation; all default strategies decline to target it
-- Finite/unlimited ammunition and elapsed-time wall damage with a default near-contact margin of only 2px beyond the collision body; ordinary nearby movement is safe
-- Sixteen complete, editable Python presets with distinct targeting, movement, evasion, range, and ammo policies; defensive styles avoid walls, while Hunter, Brawler, Berserker, and Avenger deliberately ignore wall damage
-- Live player-code editor, save-as-custom-preset with persistent reload support, always-on autopilot/firing, slot-specific reset, and renaming
-- Confirmed clearing of permanent rankings and recent match history from the control room, with spectator revision synchronization and replay preservation
-- Persistent name-keyed rankings, player-colored win-rate row bands, and a newest-first archive of the latest 20 settlements
-- Settlement overlay with winner, current entrants' career records, recent matches, and restart countdown
-- Ten continuous synthesized background choices—Pulse, Ember, Glacier, Neon Circuit, Orbital, Forge, Mirage, Vanguard, Starlight, and Quantum—with separate music/effects volume sliders and persistent track/volume/mute preferences
-- Canvas interpolation, exact turret/bullet bearings, shared control-room/spectator particles, coordinate-positioned wall-impact sparks, replay playback/seeking, and aspect-preserving mobile rendering with centered letterboxing
-- Separate `/spectator` page and server-enforced read-only `/ws/spectator` channel
-- C++ unit, Python preset, eight-process integration, real auto-restart, and real-browser tests
+## 这个项目到底在玩什么？
 
-## Requirements
-
-- A C++17 compiler and `make`
-- Python 3.10+ and `aiohttp==3.12.15`
-- A modern browser
-
-WebSocket++, standalone Asio, and nlohmann/json are vendored in `third_party/`; Boost is not required.
-
-## Quick start
-
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-make all
-PYTHON=.venv/bin/python bash run.sh
-```
-
-Open <http://127.0.0.1:8000/>. Eight clients connect; GPT, Claude, Gemini, and DeepSeek enter by default. The match starts without a preparation click. Set `TANK_AUTO_START=0` only if a manual **Start now** command is preferred after all selected clients connect.
-
-For background operation:
-
-```bash
-bash start.sh
-bash stop.sh
-```
-
-## Choose the real entrants
-
-Under **Match entry**, select 2–8 hosted names and press **Apply players & restart**. The engine restarts with exactly that subset. Unselected clients stay online on standby, keep their Python code and permanent identity, and receive a `WELCOME` with `tank_id: null`. If later selected, they receive a fresh tank ID without a process restart.
-
-The equivalent API is:
-
-```bash
-curl -X POST http://127.0.0.1:8000/api/roster \
-  -H 'Content-Type: application/json' \
-  -d '{"active":["GPT","Qwen","Kimi"]}'
-```
-
-`GET /api/roster` returns all eight carriers, connection/active states, tank IDs, preset IDs, and automatic-restart metadata.
-
-## Python strategies and sixteen presets
-
-### Where player strategies are stored
-
-| Path | Role |
-| --- | --- |
-| `presets/*.py` | The 16 canonical, complete preset source files; each exports `decide(state)` |
-| `config/strategies.json` | Current player assignments plus custom-preset metadata; Python code lives in `presets/` |
-| `arena/presets.cpp` | Preset labels, descriptions, and catalogue order only—not player behavior |
-| `clients/mock.py` | Independent client process that compiles and executes the assigned Python code |
-
-On the Jingdong deployment, the canonical files are under `/home/jingdong/apps/tank/presets/`. The control room's **Player code** editor writes the selected player's current code to `config/strategies.json` and sends it to that client immediately. Editing a file under `presets/` updates the preset catalogue, but an existing player assignment changes only after loading/applying that preset or posting the code through `/api/strategies`. `GET /api/strategies` returns both the preset sources and current player assignments.
-
-### Browser-saved custom presets
-
-**Save as preset** writes a real Python source file at `presets/<preset-id>.py`. New IDs preserve readable UTF-8 text (including Chinese), use readable slug text plus a UTC timestamp, and add a numeric suffix only for true collisions. The drop-down separates built-in and custom presets and displays both custom labels and IDs. The `.py` file is the canonical code source, exactly like the built-in presets. `config/strategies.json` stores only custom-preset metadata and current player assignments—no duplicate code copy:
-
-```json
-{
-  "players": {},
-  "custom_presets": {
-    "my-strategy": {
-      "id": "my-strategy",
-      "label": "My Strategy",
-      "description": "Custom strategy saved from Player code",
-      "file": "presets/my-strategy.py",
-      "custom": true
-    }
-  }
-}
-```
-
-On Jingdong, custom source files are under `/home/jingdong/apps/tank/presets/` and metadata is `/home/jingdong/apps/tank/config/strategies.json`. Custom presets survive reloads and restarts. Existing JSON-only custom presets are migrated to `.py` files automatically. `DELETE /api/presets` removes both the catalogue entry and source file; code already assigned to a player is retained as `preset: "custom"`.
-
-Select any of the eight player tabs, choose a preset in the drop-down (it loads into the editor), edit the complete `decide(state)` source, and press **Save and apply**. Execution occurs only in that player's independent OS process. **Restore slot preset** restores that slot's own default rather than forcing every slot to Hunter.
-
-| Preset | Distinct behavior |
-| --- | --- |
-| Aggressive Hunter | Chase the nearest enemy and fire whenever ready |
-| Bullet Dodger | Prioritize closest-approach bullet evasion |
-| Hit and Run | Retreat at close range and advance when safe |
-| Orbit Sniper | Circle the nearest target while firing |
-| Random Explorer | Change direction periodically |
-| Sentinel | Hold position and fire |
-| Patient Ambusher | Wait for a close opening, then commit |
-| Alternating Flanker | Use changing diagonal approach paths |
-| Perimeter Patrol | Patrol a safe inner perimeter |
-| Weakness Brawler | Focus the lowest-HP ordinary player |
-| Long-range Sniper | Maintain a 280–430px firing band |
-| Survival Evader | Dodge predicted bullet paths and escape wall damage |
-| Wounded Berserker | Zigzag while healthy and charge when injured |
-| Ammo Quartermaster | Conserve finite rounds and disengage at low ammo |
-| Kill-leader Avenger | Prioritize the current kill leader |
-| Conservative Quartermaster | Budget shots by remaining time/ammo, reject blocked lanes, and use reserves in the final eight seconds |
-
-All sixteen presets exclude `fortress=true` from target selection, even when the fortress is closer, has more HP, or has more kills. Every preset also computes closest approach for `owner_id=FORT` bullets and overrides only its movement direction for a perpendicular dodge. Within 95px of the fortress body, an eight-direction body-avoidance layer chooses a safe move that increases distance while rejecting wall/out-of-bounds candidates. Legal firing at ordinary players can continue. The corresponding source files are real modules under `presets/`. Twelve tactical/defensive modules move normally near walls while `me.wall_touching` is false and calculate an escape direction only when that warning becomes true. Hunter, Brawler, Berserker, and Avenger ignore wall-damage warnings, but use exact segment/rectangle tests for ballistic line of sight. When a wall makes the direct shot impossible, they stop firing and select a reachable lateral position that can restore the firing lane; they still do not avoid wall damage itself. The C++ server reads the complete contents for `GET /api/strategies`; no decision-tree interpreter exists.
-
-## Match rules and audio
-
-The parameter panel configures match duration, tick interval, HP, movement, bullets, ammunition, wall damage, and the fortress. Controls are grouped into Match basics, Bullets & arena rules, Central fortress, and White ghost. Values are validated and persisted in `config/match.json`. The browser captures the live server configuration on page load and uses it as the default preset; Reset parameters restores those current values instead of forcing factory defaults. `bullet_knockback` adds a short recoil impulse in the bullet direction: the default is 6px over about 120 ms, with 0–200px accepted and 0 disabling the effect. Recoil uses normal wall/boundary collision handling, never moves the fixed fortress, and is included in replay configuration.
-
-The fortress is excluded from connected-client counts, living-player elimination, winners, permanent rankings, and settlement-history player lists. If no ordinary player survives, the result is a draw. Wall rectangles are generated with clearance so they cannot overlap.
-
-The independent **White Ghost** cycles through random hidden delay, fade-in, solid contact, fade-out, and another hidden delay. Bullets pass through it without damage, while only solid contact applies high damage. Its default parameters are 45px/s movement, 300 contact damage, 1.5s fades, 6s solid time, 8–15s random hidden time, 32px collision range, and 1s per-tank hit cooldown. `ghost_count` sets the number of independent ghosts: 0 disables the hazard and up to 10 are supported. Each ghost has its own ID, spawn point, phase timer, direction, and contact cooldown. Every timing/speed/damage/range/cooldown value is editable in Match parameters. Ghosts never enter player, client, winner, or ranking counts; AI sees them only as a hazard to avoid. Replay configuration and snapshots include each ghost's phase, opacity, position, and parameters.
-
-**Audio on/off** controls effects and background music. A **Background track** selector provides thirteen compositions with different tempos, scales, melodies, and rhythms (76–168 BPM). The default is the original **Pixel Sprint · 152 BPM** chiptune, with **Coin Dash · 164 BPM** and **Turbo Castle · 168 BPM** for faster alternatives; Pulse and the other ten original tracks remain available. The default background volume is **85%**. Separate **Background volume** and **Effects volume** sliders apply immediately through independent audio gain channels and persist locally. Existing saved track and volume preferences are respected. Both interfaces default to sound on and attempt playback at page load. Where browser autoplay policy blocks Web Audio, the first pointer interaction retries automatically; no external audio file or service is needed.
-
-## Rankings, scoring, and settlement history
-
-Each settled match awards **4 / 2 / 1 points** to placements 1 / 2 / 3 and zero thereafter. Placement sorts living players first, then kills descending, HP descending, and deaths ascending. Exact ties share the same placement and points, with competition-style skipped ranks (for example 1, 1, 3). If every ordinary player is destroyed, the match is a draw and nobody receives placement points. The fortress is never ranked. Points accumulate by player name, transfer on rename, and appear in both control-room and spectator rankings, settlement cards, and history awards.
-
-`data/stats.json` stores matches, wins, losses, win rate, kills, and deaths by player name. `data/history.json` stores the latest 20 matches, newest first, with timestamp, winner, reason, frame count, duration, and each entrant's final statistics. Renaming transfers both career and historical names. The fortress never appears as a player.
-
-`GET /api/rankings` returns:
-
-```json
-{
-  "permanent": true,
-  "identity": "name",
-  "players": [],
-  "history": []
-}
-```
-
-Both datasets survive server restarts. They are outside the public mount and excluded from source control. **Clear history** requires confirmation and clears both datasets without deleting replay files. `POST /api/history/clear` additionally requires `{"confirm":"CLEAR"}`.
-
-## Replays and spectators
-
-Completed matches write `replays/replay-TIMESTAMP.json` and `replays/latest.json`. **Watch replay** loads the latest authoritative frames and supports pause, seeking, and exit. Replaying never controls the live engine.
-
-Open `/history` for the full replay archive and a newest-first list of the latest 20 settlements. Entries marked **Play** open `/history?id=<replay-id>` with play/pause, frame stepping, seeking, 0.5×/1×/2×/4× speed, settlement standings, and a **Copy replay link** button for sharing the exact match. The main history tables and settlement items link to the same URL. `GET /api/history` returns those records with `replay_id` and `replay_available`; `GET /api/replays/<replay-id>` returns the immutable replay JSON or HTTP 404. IDs are strings in API responses because nanosecond timestamps exceed JavaScript's safe-integer range. New matches persist the ID explicitly, while legacy records are matched to their nearest existing replay timestamp without rewriting history.
-
-Open `/spectator` for a read-only audience view with independent Audio mute, ten-track selector, background/effects volume sliders, match sound effects, and separate `tankArenaSpectator.*` preferences. It includes win-rate bands, the full **Multi-match rankings** and **Recent match history** tables, and a settlement overlay with the winner or draw, current entrants' career records, and the ten-second restart countdown. The server ignores every control message on `/ws/spectator`; hiding buttons is not the only protection.
-
-## Custom AI code
-
-A custom module exports:
+想象一个封闭的角斗场，场上有几辆坦克和一个中央堡垒。你不需要用手柄控制任何一辆——
+每辆坦克背后都有一个"大脑"，那个大脑就是一段 Python 代码：
 
 ```python
-def decide(state: dict) -> dict:
-    return {"move": "STAY", "fire": False, "target_id": None}
+def decide(state):          # 服务器每隔一小会儿就把战场情况发给你，你返回下一步动作
+    return {
+        "move": "N",        # 朝哪个方向走（见下方 8 个方向）
+        "fire": True,       # 要不要开火
+        "target_id": "T3",  # 打谁
+    }
 ```
 
-Run trusted code in a matching hosted client:
+- **服务器（C++，`arena/`）** 才是"裁判"：它保存唯一权威的战场状态，负责移动、子弹、
+  碰撞、血量、击杀、结算。客户端的返回值都要经过服务器校验才生效。
+- **客户端（Python，`clients/`）** 是"选手"：连上服务器，收到 `state`（战场快照），
+  调用你的 `decide(state)`，把返回的动作发给服务器。
+- 你写的策略代码**运行在一个受限沙箱里**（见 [写策略](#写策略)），不能读文件、不能联网、
+  不能执行系统命令——这样即使策略代码有问题也伤不到主机。
+
+比赛打完会自动存档（排名 + 近期战绩 + 可回放的录像），10 秒后换一张随机地图继续开打。
+
+---
+
+## 几个概念，一次看懂
+
+| 名词 | 是什么 |
+|---|---|
+| **服务器 / server** | C++ 程序 `build/tank-server`，游戏的大脑和裁判，默认监听 `http://127.0.0.1:8000` |
+| **客户端 / AI** | Python 进程，一个坦克一个。启动脚本会拉起 8 个 |
+| **策略 / strategy** | 每个坦克当前用的那段 Python 代码 |
+| **预设 / preset** | 写好的策略模板（`presets/*.py`），一键套用 |
+| **操控台 / control room** | 打开 `http://127.0.0.1:8000/` 看到的控制面板，能改参数、改代码、开/停 |
+| **观战页 / spectator** | `http://127.0.0.1:8000/spectator`，只读直播，谁都能看 |
+| **回放 / replay** | 每局结束存一个 `replays/replay-*.json`，可逐帧重播 |
+
+---
+
+## 快速上手
+
+### 1. 准备依赖
+- 一个支持 C++17 的编译器（`g++` 或 `clang`，带 `make`）
+- Python 3.9+（只需第三方库 `aiohttp`，其它都是标准库）
+
+第三方 C++ 依赖（asio、websocketpp、nlohmann/json）已经放在 `third_party/` 里，
+**不用额外装**。
+
+### 2. 编译服务器
+```bash
+make all          # 产物：build/tank-server
+```
+
+### 3. 装 Python 依赖（建议用虚拟环境）
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+> `run.sh` 会自动优先使用 `.venv/bin/python`（如果存在）。不想用虚拟环境也行，
+> 只要系统 Python 装了 `aiohttp` 即可。
+
+### 4. 一键启动
+```bash
+./start.sh        # 后台启动服务器 + 8 个 AI；日志在 logs/
+```
+启动后打开浏览器访问 **http://127.0.0.1:8000/** 就是操控台，
+**http://127.0.0.1:8000/spectator** 是纯观战页。
+
+想前台跑（看日志、Ctrl-C 退出）：`./run.sh`
+
+### 5. 停止
+```bash
+./stop.sh
+```
+
+### 6. 重新编译（改了 C++ 代码后）
+```bash
+make all
+```
+
+---
+
+## 写策略
+
+### `decide(state)` 的约定
+服务器会不断给你发 `state`（一个 Python dict），常用字段：
+
+```python
+state = {
+  "me":      {"id": "T1", "x": ..., "y": ..., "hp": ..., "ammo": ...,
+              "alive": True, "cooldown_ready": True, "turret_angle": ...,
+              "wall_touching": False, ...},
+  "enemies": [{"id": "T2", "x": ..., "y": ..., "distance": ..., "hp": ...,
+               "fortress": False, ...}, ...],
+  "bullets": [{"x": ..., "y": ..., "vx": ..., "vy": ..., "owner_id": "T2",
+               "ignore_walls": False}, ...],
+  "walls":   [{"x": ..., "y": ..., "w": ..., "h": ...}, ...],
+  "ghosts":  [...],
+  "map_width": 960, "map_height": 600,
+  "time_left": 90.0, "frame_id": 1234,
+}
+```
+方向用 8 方位 + 停留字符串：`"N" "NE" "E" "SE" "S" "SW" "W" "NW" "STAY"`。
+
+在操控台的代码编辑框里改代码、点保存，对应坦克**下一帧**就会用新逻辑，无需重启。
+
+### 十六个内置预设
+`presets/` 里有 16 个风格各异的现成策略（狙击、绕圈、莽夫、苟命……），
+在操控台一键套用，也可以"另存为自定义预设"，会写进 `presets/` 并在下次启动自动加载。
+
+### ⚠️ 沙箱限制（很重要）
+你的策略代码是**不可信输入**，会被两道关卡检查：
+
+1. **服务器保存时**（C++）：粗筛明显危险的写法，直接拒绝保存。
+2. **客户端执行前**（Python `clients/sandbox.py`）：更严格的 AST 检查 + 受限运行环境。
+
+因此策略里**只能**：
+- 导入这些标准库：`math, heapq, itertools, functools, random, statistics,
+  collections, copy, json, time`
+- 使用普通内置函数（`len`、`min`、`max`、`abs`、`round`、`zip` 等）
+
+**不允许**：`os / sys / subprocess / socket / open / eval / exec` 这类文件、网络、
+反射操作，也不允许访问 `__dunder__`（如 `__class__`、`__globals__`）之类的逃逸入口。
+违反会被拒绝保存或让该坦克安全地原地停住——这是为了保护主机，不是 bug。
+
+---
+
+## 改比赛参数（操控台）
+
+操控台"Live simulation controls"区域可以热改并持久化：比赛时长、血量、速度、
+子弹伤害/击退、弹药、墙体伤害、中央堡垒、白色幽灵等。改完点 **Apply parameters**
+立即对当前引擎生效，并写回 `config/match.json`。
+
+其中 **Replay storage（GB）** 是**录像存储上限**，默认 **100 GB**：
+每局结束服务器按 ID（时间戳）从旧到新删除录像文件，直到总大小不超过这个上限；
+**最新一局永远保留**。把数值调小会**立刻**触发清理。想临时看某局的回放，记得别让它被裁掉。
+
+命令行临时改参数：
+```bash
+./build/tank-server --port 8000 --match-seconds 60 --no-auto-start
+```
+
+---
+
+## 排名、计分与历史
+
+- **排名按玩家名永久保存**（`data/stats.json`），不按进程或坦克 ID。改名会带着战绩一起改。
+- 结算计分：**存活 > 击杀数 > 剩余血量**；名次积分 4-2-1，并列有专门的平分规则。
+- **近期战绩**（`data/history.json`）保留最近 **20** 场，操控台和 `/history` 都能看。
+- "Clear history" 只清排名和近期战绩，**不删录像文件**。
+
+---
+
+## 目录里都有什么
+
+```
+arena/        C++ 服务器源码：引擎、网络、结算、录像（编译成 build/tank-server）
+clients/      Python AI 客户端与启动器（mock.py 跑策略，sandbox.py 做安全检查）
+presets/      16 个内置策略 + 你自己另存的自定义预设（.py）
+config/       运行时配置：roster.json（谁上场）、strategies.json（各人代码）、match.json（参数）
+data/         永久数据：stats.json（排名）、history.json（近期战绩）
+replays/      每局录像 replay-*.json（受"存储上限"管理）
+public/       前端：操控台 index.html、观战 spectator.html、历史 history.html 及 js/css
+tests/        单元 + 集成 + 浏览器测试
+docs/         更细的协议与提示词文档
+third_party/  已内置的 C++ 依赖（asio / websocketpp / json）
+run.sh        前台启动；start.sh/stop.sh 后台启动与停止；Makefile 编译与测试
+```
+
+---
+
+## 测试
 
 ```bash
-.venv/bin/python -m clients.mock --name GPT --module /absolute/path/to/gpt_strategy.py
+make unit          # C++ 引擎单元测试
+make integration   # 起服务器 + Python 客户端的端到端测试
+make test          # 上面两个都跑
 ```
+浏览器自动化测试用 Playwright（见 `tests/browser.py`），需要能访问已部署的 HTTPS 入口时
+设置环境变量 `ARENA_URL`。
 
-The host handles registration, active/standby assignment, frame IDs, deep copying, fallback actions, and reconnection. Use `docs/PROMPTS.md` for generation/review prompts and `docs/PROTOCOL.md` for exact messages.
+---
 
-## Test
+## 部署与访问入口（概要）
 
-```bash
-make unit
-PYTHON=.venv/bin/python make integration
-.venv/bin/python -m unittest tests.test_client
-```
+- 本机用 systemd 服务 `tankgame` 运行，以低权限用户 `tankai` 身份、并带 CPU/内存/文件系统
+  限制（详见 `SERVER_RUNTIME.md`）。
+- 公网访问走两条独立链路：`tankgame.huchq.cn`（frp 隧道）与 `tankgame2.huchq.cn`（Mesh 直连）。
+  观战对所有人开放；**操控台、所有写操作、策略代码读取需要登录**（basic_auth）。
+- 完整运维说明见 [`SERVER_RUNTIME.md`](SERVER_RUNTIME.md)，完整使用手册见
+  [`public/USER_GUIDE.md`](public/USER_GUIDE.md)。
 
-With the server running, optional real-browser verification is:
+---
 
-```bash
-.venv/bin/python -m pip install playwright
-.venv/bin/python -m playwright install chromium
-.venv/bin/python tests/browser.py
-```
+## 常见问题（FAQ）
 
-The integration suite uses an isolated temporary configuration/data directory. Browser tests exercise the running server and restore default entrants, parameters, and edited slot strategies afterward; permanent match records remain appended.
+**编译报找不到 asio / websocketpp？** 确认 `third_party/` 是完整的，别单独拷贝 `arena/`。
 
-## Performance implementation
+**启动后浏览器打不开 8000 端口？** 多半是被占用了。`ss -tln | grep 8000` 看占用，
+或换端口 `./build/tank-server --port 8080`。
 
-The viewer caches connection and standings DOM by their visible content, avoids rebuilding unchanged settlement records, caches static map layers between map resets, and uses entity maps for O(1) interpolation lookups. The server serializes each viewer snapshot once for all connected viewers and uses bounded stale-state dropping. Replay frames are stored as compact JSON strings instead of object trees, then parsed and atomically written by a single background worker, avoiding large replay-memory growth and offloading replay I/O from the fixed-tick game loop.
+**AI 不动、日志里 `strategy error`？** 多半是策略触犯了上面的沙箱限制。检查代码里有没有
+被禁的 import / dunder，改成只算不调外部世界。
 
-## Performance implementation
+**`aiohttp` 装不上 / 版本不匹配？** 用仓库自带的虚拟环境：`.venv/bin/pip install -r requirements.txt`。
 
-Both interfaces include live diagnostics: **VIEW FPS** (browser `requestAnimationFrame` rate), **STREAM TPS** (authoritative snapshots per second), **RTT** (median of six WebSocket PING/PONG round trips), **JITTER** (median absolute deviation), and a **LINK** quality label. Hidden tabs show **BACKGROUND** instead of a misleading poor rating; foreground resumes reset stale samples and ignore pre-suspension PONG replies. Ratings combine RTT with the configured engine tick rate, add no third-party traffic, and are permitted on read-only spectator sockets. Updating diagnostics once per second keeps monitoring overhead negligible.
+**录像占太多空间？** 在操控台把 **Replay storage (GB)** 调小即可，服务器会自动删最旧的。
 
-## Project structure
-
-```text
-arena/engine.cpp / arena.hpp  Physics, validation, state, and replay
-arena/server.cpp / server.hpp Eight carriers, active roster, timers, HTTP, WebSocket
-arena/stats.cpp / stats.hpp   Permanent rankings and recent settlement archive
-arena/presets.cpp             Sixteen-file preset catalogue
-clients/mock.py               Reconnecting client and trusted Python executor
-clients/launch.py             Eight independent processes
-config/roster.json            Hosted names and active 2–8 player subset
-presets/                      Sixteen complete Python strategy files
-public/                       Control room, continuous audio, spectator page, manual
-tests/                        C++, Python, integration, and browser tests
-docs/                         Protocol and external-model prompts
-```
-
-## Docker
-
-```bash
-docker build -t tank-arena .
-docker run --rm -p 8000:8000 tank-arena
-```
-
-The container starts the C++ server and all eight Python clients as separate processes, with automatic start and ten-second restart enabled.
+---
 
 ## License
 
-MIT. Art is generated by Canvas and music/effects are synthesized with Web Audio. Vendored third-party licenses are included in `third_party/`.
+MIT，见 [LICENSE](LICENSE)。
