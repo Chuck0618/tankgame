@@ -13,6 +13,11 @@ from typing import Any, Callable
 
 import aiohttp
 
+try:
+    from clients.sandbox import SAFE_BUILTINS, validate_strategy_code
+except ImportError:  # direct execution as scripts/mock-style entry
+    from sandbox import SAFE_BUILTINS, validate_strategy_code
+
 Action = dict[str, Any]
 
 
@@ -28,7 +33,9 @@ def compile_strategy_code(code: str) -> Callable[[dict], Action]:
     digest = hashlib.sha256(code.encode("utf-8")).hexdigest()
     if _code_cache["digest"] == digest and callable(_code_cache["function"]):
         return _code_cache["function"]
-    namespace = {"math": math, "random": random}
+    # Panel code is untrusted: validate first, then run in a sanitized namespace.
+    validate_strategy_code(code)
+    namespace = {"__builtins__": SAFE_BUILTINS, "math": math, "random": random}
     exec(code, namespace)
     function = namespace.get("decide")
     if not callable(function):
@@ -55,6 +62,7 @@ def load_decide(path: str | None) -> Callable[[dict], Action]:
     if not path:
         return run_strategy
     file = Path(path).resolve()
+    validate_strategy_code(file.read_text(encoding="utf-8"))
     spec = importlib.util.spec_from_file_location("tank_arena_custom_strategy", file)
     if spec is None or spec.loader is None:
         raise ValueError(f"Cannot load strategy: {file}")
