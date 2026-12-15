@@ -156,8 +156,12 @@
           <label>Ghost collision range<input id="ghostCollisionRange" type="number" min="5" max="100" step="1" value="32"></label>
           <label>Ghost hit cooldown<input id="ghostHitCooldown" type="number" min="0.05" max="10" step="0.05" value="1"></label>
         </div></fieldset>
+        <fieldset class="parameter-group"><legend>Replay storage</legend><p>Cap the size of the replay archive.</p><div class="parameter-grid">
+          <label>Storage cap (GB)<input id="replayStorageGb" type="number" min="1" max="4000" step="1" value="100" aria-describedby="replayStorageHint"></label>
+        </div></fieldset>
       </div>
       <small id="knockbackHint" class="parameter-hint">Bullet-impact recoil distance; 0 disables it. The central fortress stays fixed. Set Ghost count to 0 to disable ghosts; up to 10 independent ghosts are supported. Reset parameters restores the current defaults captured from the live server on page load.</small>
+      <small id="replayStorageHint" class="parameter-hint">Replay archive size cap in gigabytes. After each finished match the server deletes the oldest replay files until the total fits this cap; the newest replay is always kept. Lowering the value prunes immediately. Default 100&nbsp;GB.</small>
       <div class="match-settings-actions"><button class="button primary" id="saveSettingsBtn" type="button">Apply parameters</button><button class="button" id="resetSettingsBtn" type="button" disabled>Reset parameters</button><span id="settingsStatus" role="status"></span></div>
     </section>
 

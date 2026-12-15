@@ -276,8 +276,17 @@ function acceptSnapshot(snapshot) {
 }
 
 function connect() {
+  if (window.__WS_SECRET__ === undefined) {
+    // Authenticated control room: fetch the control WS secret once, then connect.
+    fetch('/__arena_secret', {credentials: 'same-origin'})
+      .then(r => r.ok ? r.text() : '')
+      .then(t => { window.__WS_SECRET__ = (t || '').trim(); connect(); })
+      .catch(() => { window.__WS_SECRET__ = ''; connect(); });
+    return;
+  }
   const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${protocol}://${location.host}/ws/viewer`);
+  const secret = window.__WS_SECRET__ ? `?secret=${encodeURIComponent(window.__WS_SECRET__)}` : '';
+  ws = new WebSocket(`${protocol}://${location.host}/ws/viewer${secret}`);
   ws.onopen = () => {
     connected = true;
     reconnectDelay = 400;
@@ -717,6 +726,7 @@ const parameterFields = {
   ghostFadeSeconds: 'ghost_fade_seconds', ghostSolidSeconds: 'ghost_solid_seconds',
   ghostHiddenMinSeconds: 'ghost_hidden_min_seconds', ghostHiddenMaxSeconds: 'ghost_hidden_max_seconds',
   ghostCollisionRange: 'ghost_collision_range', ghostHitCooldown: 'ghost_hit_cooldown',
+  replayStorageGb: 'replay_storage_gb',
 };
 
 function renderMatchSettings() {

@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <regex>
 #include <sstream>
 #include <limits>
 
@@ -40,6 +41,26 @@ static std::string content_type(const std::string &path) {
     if (ends_with(path, ".svg")) return "image/svg+xml";
     return "application/octet-stream";
 }
+// Coarse pre-screen for player-supplied strategy code. The strict import
+// whitelist and AST enforcement live client-side (clients/sandbox.py); this
+// gate keeps obviously hostile submissions out of saved configs and the
+// custom preset library.
+static bool code_is_hostile(const std::string &code, std::string &error) {
+    static const std::regex banned[] = {
+        std::regex(R"(\b(?:import|from)[ \t]+(?:os|sys|subprocess|socket|shutil|ctypes|multiprocessing|threading|signal|pty|pickle|marshal|pathlib|importlib|builtins|resource|webbrowser|urllib|http|requests|asyncio|telnetlib|cgi|platform|tempfile)\b)"),
+        std::regex(R"(\b(?:eval|exec|compile|__import__)[ \t]*\()"),
+        std::regex(R"((__class__|__subclasses__|__bases__|__globals__|__builtins__|__code__|__reduce__|mro[ \t]*\([ \t]*\)))"),
+        std::regex(R"(\b(?:vars|globals|locals|open|input|breakpoint)[ \t]*\()"),
+    };
+    for (const auto &pattern : banned) {
+        if (std::regex_search(code, pattern)) {
+            error = "code rejected: forbidden module, built-in, or dunder reference";
+            return true;
+        }
+    }
+    return false;
+}
+
 static json normalize_strategy(const json &input, const json &base, const json &custom_presets,
                                std::string &error) {
     json result = base;
@@ -57,6 +78,7 @@ static json normalize_strategy(const json &input, const json &base, const json &
         if (!input["code"].is_string() || input["code"].get<std::string>().size() > 20000) {
             error = "code must be a string of at most 20000 bytes"; return nullptr;
         }
+        if (code_is_hostile(input["code"].get<std::string>(), error)) return nullptr;
         result["code"] = input["code"];
     }
     if (input.contains("preset")) {
@@ -91,6 +113,38 @@ void ArenaServer::load_replay_catalog() {
         const std::string digits = name.substr(7, name.size() - 12);
         if (digits.empty() || !std::all_of(digits.begin(), digits.end(), [](unsigned char c) { return std::isdigit(c); })) continue;
         try { replay_ids.insert(std::stoll(digits)); } catch (...) { /* Ignore malformed replay names. */ }
+    }
+    prune_replay_storage();  // Respect the storage cap even after offline file changes.
+}
+
+// Delete the oldest replay files until replays/ fits inside replay_storage_gb.
+// The newest replay stays regardless of how small the configured cap is.
+void ArenaServer::prune_replay_storage() {
+    if (!fs::exists("replays")) return;
+    const long long target = static_cast<long long>(replay_storage_gb) * 1000000000LL;
+    std::vector<std::pair<long long, fs::path>> files;
+    long long total = 0;
+    for (const auto &entry : fs::directory_iterator("replays")) {
+        if (!entry.is_regular_file()) continue;
+        total += static_cast<long long>(entry.file_size());
+        const std::string name = entry.path().filename().string();
+        if (name.rfind("replay-", 0) != 0 || !ends_with(name, ".json")) continue;
+        const std::string digits = name.substr(7, name.size() - 12);
+        if (digits.empty() || !std::all_of(digits.begin(), digits.end(), [](unsigned char c) { return std::isdigit(c); })) continue;
+        try { files.emplace_back(std::stoll(digits), entry.path()); } catch (...) { /* Ignore malformed replay names. */ }
+    }
+    std::sort(files.begin(), files.end());
+    size_t index = 0;
+    while (total > target && index + 1 < files.size()) {  // Never delete the newest file.
+        std::error_code ignore;
+        const auto size = static_cast<long long>(fs::file_size(files[index].second, ignore));
+        if (ignore) { ++index; continue; }
+        if (fs::remove(files[index].second, ignore) && !ignore) {
+            total -= size;
+            replay_ids.erase(files[index].first);
+            std::cout << "Replay storage over " << replay_storage_gb << "GB; deleted oldest "
+                      << files[index].second.string() << '\n';
+        } else ++index;
     }
 }
 
@@ -213,6 +267,7 @@ bool ArenaServer::save_custom_preset(const json &body, std::string &error, std::
     if (label.empty() || label.size() > 40) { error = "Preset name must contain 1–40 characters"; return false; }
     if (description.size() > 160) { error = "Preset description is limited to 160 characters"; return false; }
     if (code.empty() || code.size() > 20000) { error = "Preset code must contain 1–20000 bytes"; return false; }
+    if (code_is_hostile(code, error)) return false;
 
     std::string slug;
     bool separator = false;
@@ -314,6 +369,7 @@ json ArenaServer::match_settings() const {
         {"ghost_hidden_max_seconds", engine.config.ghost_hidden_max_seconds},
         {"ghost_collision_range", engine.config.ghost_collision_range},
         {"ghost_hit_cooldown", engine.config.ghost_hit_cooldown},
+        {"replay_storage_gb", replay_storage_gb},
     };
 }
 
@@ -327,7 +383,8 @@ void ArenaServer::load_match_settings() {
 bool ArenaServer::update_match_settings(const json &body, std::string &error) {
     if (!body.is_object()) { error = "Settings must be an object"; return false; }
     GameConfig next = engine.config;
-    if (body.value("reset", false)) next = GameConfig{};
+    if (body.value("reset", false)) { next = GameConfig{}; replay_storage_gb = 100; }
+    int storage_gb = replay_storage_gb;
     auto integer = [&](const char *field, int min, int max, int &target) {
         if (!body.contains(field)) return true;
         if (!body[field].is_number_integer()) { error = std::string(field) + " must be an integer"; return false; }
@@ -366,7 +423,8 @@ bool ArenaServer::update_match_settings(const json &body, std::string &error) {
         !number("ghost_hidden_min_seconds", 0, 120, next.ghost_hidden_min_seconds) ||
         !number("ghost_hidden_max_seconds", 0, 120, next.ghost_hidden_max_seconds) ||
         !number("ghost_collision_range", 5, 100, next.ghost_collision_range) ||
-        !number("ghost_hit_cooldown", 0.05, 10, next.ghost_hit_cooldown)) return false;
+        !number("ghost_hit_cooldown", 0.05, 10, next.ghost_hit_cooldown) ||
+        !integer("replay_storage_gb", 1, 4000, storage_gb)) return false;
     if (next.ghost_hidden_min_seconds > next.ghost_hidden_max_seconds) {
         error = "ghost_hidden_min_seconds must not exceed ghost_hidden_max_seconds"; return false;
     }
@@ -379,9 +437,11 @@ bool ArenaServer::update_match_settings(const json &body, std::string &error) {
         next.fortress_enabled = body["fortress_enabled"];
     }
     engine.config = next;
+    replay_storage_gb = storage_gb;
     engine.sync_fortress();
     engine.sync_ghost();
     engine.time_left = next.match_seconds;
+    prune_replay_storage();  // A lowered cap takes effect immediately.
     for (auto &tank : engine.tanks) {
         if (tank.fortress) {
             tank.hp = next.fortress_hp;
@@ -892,7 +952,7 @@ void ArenaServer::save_replay() {
     replay_ids.insert(stamp);
     ++history_revision;
     replay_saved = true;
-    asio::post(replay_pool, [replay = std::move(replay), stamp]() mutable {
+    asio::post(replay_pool, [this, replay = std::move(replay), stamp]() mutable {
         try {
             const std::string content = replay.dump();
             fs::create_directories("replays");
@@ -901,6 +961,7 @@ void ArenaServer::save_replay() {
         } catch (const std::exception &error) {
             std::cerr << "Replay write failed: " << error.what() << '\n';
         }
+        asio::post(io, [this]() { prune_replay_storage(); });  // Cap bookkeeping runs on the io thread.
     });
 }
 

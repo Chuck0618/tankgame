@@ -36,6 +36,7 @@ private:
     PersistentStats rankings;
     unsigned long long history_revision = 0;
     bool replay_saved = false;
+    int replay_storage_gb = 100;
     std::vector<std::string> roster_names;
     std::set<long long> replay_ids;
     bool restart_pending = false;
@@ -63,6 +64,7 @@ private:
     void send_strategy(const std::string &name);
     void save_replay();
     void load_replay_catalog();
+    void prune_replay_storage();
     long long find_replay_id(const json &record) const;
     json history_payload() const;
     bool update_strategy(const json &body, std::string &error);
