@@ -1,0 +1,84 @@
+"""Small set-input policy network shared by BC, PPO and deployment.
+
+Layout: ego MLP plus per-entity MLPs over enemies/bullets/walls with masked mean+max
+pooling, then a shared trunk with move(9)/fire(2)/value(1) heads. Sized for CPU-only
+training and <1 ms inference per frame, matching the 50 ms tick budget with margin.
+"""
+from __future__ import annotations
+
+import numpy as np
+import torch
+import torch.nn as nn
+
+from training.features import (BULLET_DIM, ENEMY_DIM, MAX_BULLETS, MAX_ENEMIES, MAX_WALLS,
+                               ME_DIM, OBS_DIM, WALL_DIM)
+
+FEATURE_VERSION = "v1"
+
+
+def mlp(sizes: list[int]) -> nn.Sequential:
+    layers: list[nn.Module] = []
+    for width, nxt in zip(sizes, sizes[1:]):
+        layers += [nn.Linear(width, nxt), nn.ReLU()]
+    return nn.Sequential(*layers[:-1])
+
+
+class TankNet(nn.Module):
+    def __init__(self, hidden: int = 64, entity: int = 32):
+        super().__init__()
+        self.hidden, self.entity = hidden, entity
+        self.me = mlp([ME_DIM, hidden, hidden])
+        self.enemy = mlp([ENEMY_DIM, entity, hidden])
+        self.bullet = mlp([BULLET_DIM, entity, hidden])
+        self.wall = mlp([WALL_DIM, entity, hidden])
+        self.trunk = mlp([hidden * 7, hidden * 2, hidden * 2])
+        self.move_head = nn.Linear(hidden * 2, 9)
+        self.fire_head = nn.Linear(hidden * 2, 2)
+        self.value_head = nn.Linear(hidden * 2, 1)
+
+    @staticmethod
+    def split(obs: torch.Tensor):
+        offset = ME_DIM
+        me = obs[:, :offset]
+        enemies = obs[:, offset:offset + MAX_ENEMIES * ENEMY_DIM].view(-1, MAX_ENEMIES, ENEMY_DIM)
+        offset += MAX_ENEMIES * ENEMY_DIM
+        bullets = obs[:, offset:offset + MAX_BULLETS * BULLET_DIM].view(-1, MAX_BULLETS, BULLET_DIM)
+        offset += MAX_BULLETS * BULLET_DIM
+        walls = obs[:, offset:offset + MAX_WALLS * WALL_DIM].view(-1, MAX_WALLS, WALL_DIM)
+        # Every group stores a "valid" marker in its final channel; padded slots are all-zero.
+        return me, enemies, enemies[..., -1] > 0, bullets, bullets[..., -1] > 0, walls, walls[..., -1] > 0
+
+    def _pool(self, net: nn.Module, items: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+        embedded = net(items)
+        kept = mask.unsqueeze(-1)
+        mean = (embedded * kept).sum(1) / kept.sum(1).clamp(min=1.0)
+        maximum = embedded.masked_fill(~mask.unsqueeze(-1), -1e4).max(1).values
+        maximum = torch.where(mask.any(1, keepdim=True), maximum, torch.zeros_like(mean))
+        return torch.cat([mean, maximum], dim=-1)
+
+    def forward(self, obs: torch.Tensor):
+        me, enemies, enemy_mask, bullets, bullet_mask, walls, wall_mask = self.split(obs)
+        joined = torch.cat([self.me(me),
+                            self._pool(self.enemy, enemies, enemy_mask),
+                            self._pool(self.bullet, bullets, bullet_mask),
+                            self._pool(self.wall, walls, wall_mask)], dim=-1)
+        trunk = self.trunk(joined)
+        return self.move_head(trunk), self.fire_head(trunk), self.value_head(trunk).squeeze(-1)
+
+
+def load_policy(checkpoint_path: str):
+    """Rebuild TankNet from a training checkpoint and return a state->action policy."""
+    bundle = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    net = TankNet(hidden=bundle.get("hidden", 64), entity=bundle.get("entity", 32))
+    net.load_state_dict(bundle["model"])
+    net.eval()
+    from training.features import MOVES, encode_state
+
+    def policy(state: dict) -> dict:
+        obs = torch.from_numpy(encode_state(state)[None, :])
+        with torch.no_grad():
+            move_logits, fire_logits, _ = net(obs)
+        return {"move": MOVES[int(move_logits.argmax(-1))],
+                "fire": bool(int(fire_logits.argmax(-1)) == 1), "target_id": None}
+
+    return net, policy

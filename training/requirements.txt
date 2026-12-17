@@ -1,0 +1,6 @@
+# Neural-network training toolchain (development machine only, not the production venv).
+# torch CPU wheels: pip install -r training/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+numpy>=1.26
+torch>=2.3
+onnxruntime>=1.18
+aiohttp>=3.9

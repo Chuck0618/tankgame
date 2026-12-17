@@ -1,0 +1,165 @@
+"""Shared observation encoder: one pure-numpy implementation for dataset, trainer and client.
+
+The encoder consumes a replay GAME_SNAPSHOT (or the equivalent viewer snapshot) plus a
+focal tank id and rebuilds the same ego view the live server sends via STATE_UPDATE.
+Deliberate fairness rule: ghost observations follow the filtered ``enemies`` view, i.e.
+hidden-phase ghosts are invisible, exactly like every hand-written strategy perceives.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+MAP = (960.0, 600.0)
+DIAG = np.hypot(*MAP).item()
+MOVES = ("N", "NE", "E", "SE", "S", "SW", "W", "NW", "STAY")
+MOVE_INDEX = {name: index for index, name in enumerate(MOVES)}
+DIRS = {
+    "N": (0.0, -1.0), "NE": (0.7071, -0.7071), "E": (1.0, 0.0), "SE": (0.7071, 0.7071),
+    "S": (0.0, 1.0), "SW": (-0.7071, 0.7071), "W": (-1.0, 0.0), "NW": (-0.7071, -0.7071),
+    "STAY": (0.0, 0.0),
+}
+
+MAX_ENEMIES = 16   # 7 rivals + central fortress + up to 8 ghosts
+MAX_BULLETS = 40
+MAX_WALLS = 12
+ME_DIM = 14
+ENEMY_DIM = 21
+BULLET_DIM = 8
+WALL_DIM = 5
+OBS_DIM = ME_DIM + MAX_ENEMIES * ENEMY_DIM + MAX_BULLETS * BULLET_DIM + MAX_WALLS * WALL_DIM
+PHASES = ("fade_in", "solid", "fade_out")
+
+
+def _unit(direction: str) -> tuple[float, float]:
+    return DIRS.get(direction, (0.0, 0.0))
+
+
+def _capped(value: float, scale: float) -> float:
+    return float(np.clip(value / scale, -1.0, 1.0))
+
+
+def is_ghost(entity: dict) -> bool:
+    return str(entity.get("id", "")).startswith("GHOST")
+
+
+def is_center_fortress(entity: dict) -> bool:
+    return entity.get("name") == "Central Fortress"
+
+
+def _me_vector(me: dict, time_left: float) -> list[float]:
+    dx, dy = _unit(me.get("angle", "STAY"))
+    ammo = me.get("ammo")
+    return [
+        me["x"] / MAP[0], me["y"] / MAP[1],
+        me["hp"] / max(1.0, me["max_hp"]),
+        1.0 if me.get("cooldown_ready") else 0.0,
+        1.0 if (ammo is None or me.get("ammo_infinite")) else ammo / 75.0,
+        dx, dy,
+        1.0 if me.get("wall_touching") else 0.0,
+        min(1.0, me.get("idle_seconds", 0.0) / 3.0),
+        _capped(me.get("knockback_x", 0.0), 60.0), _capped(me.get("knockback_y", 0.0), 60.0),
+        1.0 if me.get("fortress") else 0.0,
+        min(1.0, time_left / 90.0),
+        1.0 if me.get("alive", True) else 0.0,
+    ]
+
+
+def _enemy_vector(entity: dict, me: dict) -> list[float]:
+    dx, dy = _unit(entity.get("angle", "STAY"))
+    phase = entity.get("phase")
+    aim_x, aim_y = _unit(entity.get("aim_angle", "STAY")) if "aim_angle" in entity else (0.0, 0.0)
+    return [
+        (entity["x"] - me["x"]) / MAP[0], (entity["y"] - me["y"]) / MAP[1],
+        np.hypot(entity["x"] - me["x"], entity["y"] - me["y"]) / DIAG,
+        (entity.get("hp") or 0.0) / max(1.0, entity.get("max_hp") or 1.0),
+        dx, dy,
+        1.0 if is_ghost(entity) else 0.0,
+        1.0 if is_center_fortress(entity) else 0.0,
+        0.0 if (is_ghost(entity) or is_center_fortress(entity)) else 1.0,
+        1.0 if phase == "fade_in" else 0.0,
+        1.0 if phase == "solid" else 0.0,
+        1.0 if phase == "fade_out" else 0.0,
+        min(1.0, entity.get("phase_left", 0.0) / 15.0),
+        1.0 if entity.get("wall_touching") else 0.0,
+        _capped(entity.get("knockback_x", 0.0), 60.0), _capped(entity.get("knockback_y", 0.0), 60.0),
+        min(1.0, entity.get("idle_seconds", 0.0) / 3.0),
+        1.0 if entity.get("alive", True) else 0.0,
+        aim_x, aim_y,
+        1.0,  # valid slot marker
+    ]
+
+
+def _bullet_vector(bullet: dict, me: dict, my_id: str) -> list[float]:
+    return [
+        (bullet["x"] - me["x"]) / MAP[0], (bullet["y"] - me["y"]) / MAP[1],
+        np.hypot(bullet["x"] - me["x"], bullet["y"] - me["y"]) / DIAG,
+        bullet["vx"] / 440.0, bullet["vy"] / 440.0,
+        1.0 if bullet.get("owner_id") == my_id else 0.0,
+        1.0 if bullet.get("ignore_walls") else 0.0,
+        1.0,
+    ]
+
+
+def _wall_vector(wall: dict, me: dict) -> list[float]:
+    cx = wall["x"] + wall["w"] / 2.0
+    cy = wall["y"] + wall["h"] / 2.0
+    return [
+        (cx - me["x"]) / MAP[0], (cy - me["y"]) / MAP[1],
+        wall["w"] / MAP[0], wall["h"] / MAP[1],
+        1.0,
+    ]
+
+
+def visible_enemies(snapshot: dict, me: dict) -> list[dict]:
+    """Mirror the server's enemies list minus the hidden-ghost information leak."""
+    enemies = [tank for tank in snapshot["tanks"]
+               if tank.get("alive") and tank["id"] != me["id"]]
+    enemies += [ghost for ghost in snapshot["ghosts"] if ghost.get("phase") in PHASES]
+    return enemies
+
+
+def _pad(rows: list[list[float]], cap: int, dim: int, sort_key=None) -> np.ndarray:
+    if sort_key is not None:
+        rows = sorted(rows, key=sort_key)[:cap]
+    out = np.zeros((cap, dim), dtype=np.float32)
+    for index, row in enumerate(rows[:cap]):
+        out[index] = row
+    return out
+
+
+def encode_snapshot(snapshot: dict, tank_id: str) -> np.ndarray | None:
+    """Flat float32 observation vector; None when the focal tank is absent."""
+    me = next((tank for tank in snapshot["tanks"] if tank["id"] == tank_id), None)
+    if me is None:
+        return None
+    parts = [np.asarray(_me_vector(me, snapshot.get("time_left", 0.0)), dtype=np.float32)]
+
+    enemies = visible_enemies(snapshot, me)
+    enemy_rows = [_enemy_vector(entity, me) for entity in enemies]
+    parts.append(_pad(enemy_rows, MAX_ENEMIES, ENEMY_DIM,
+                      sort_key=lambda row: row[2]).reshape(-1))  # nearest first so trimming keeps the closest
+
+    bullets = snapshot.get("bullets", [])
+    bullet_rows = [_bullet_vector(bullet, me, tank_id) for bullet in bullets]
+    parts.append(_pad(bullet_rows, MAX_BULLETS, BULLET_DIM,
+                      sort_key=lambda row: row[2]).reshape(-1))
+
+    walls = snapshot.get("walls", [])
+    wall_rows = [_wall_vector(wall, me) for wall in walls]
+    parts.append(_pad(wall_rows, MAX_WALLS, WALL_DIM,
+                      sort_key=lambda row: row[0] ** 2 + row[1] ** 2).reshape(-1))
+
+    vector = np.concatenate(parts)
+    assert vector.shape == (OBS_DIM,), (vector.shape, OBS_DIM)
+    return vector
+
+
+def encode_state(state: dict) -> np.ndarray:
+    """Encode a live STATE_UPDATE (ego payload) into the same fair feature layout."""
+    others = [entity for entity in state.get("enemies", []) if not is_ghost(entity)]
+    visible_ghosts = [entity for entity in state.get("enemies", [])
+                      if is_ghost(entity) and entity.get("phase") in PHASES]
+    snapshot = {"tanks": [state["me"]] + others, "ghosts": visible_ghosts,
+                "bullets": state.get("bullets", []), "walls": state.get("walls", []),
+                "time_left": state.get("time_left", 0.0)}
+    return encode_snapshot(snapshot, state["me"]["id"])
