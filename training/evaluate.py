@@ -64,6 +64,8 @@ def build_policy(spec: str, seed: int):
         return preset_policy(target, seed)
     if kind == "random":
         return random_policy(seed)
+    if kind == "randomfire":
+        return random_policy(seed, fire=True)
     raise ValueError(f"unknown policy spec: {spec}")
 
 

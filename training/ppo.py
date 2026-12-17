@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import queue
 import sys
 import time
@@ -32,7 +33,7 @@ from training.evaluate import build_policy  # noqa: E402
 from training.features import encode_state, fire_target  # noqa: E402
 from training.model import FEATURE_VERSION, TankNet, load_policy  # noqa: E402
 
-GAMMA, LAMBDA, CLIP, VALUE_COEF, ENTROPY_COEF = 0.995, 0.95, 0.2, 0.5, 0.01
+GAMMA, LAMBDA, CLIP, VALUE_COEF, ENTROPY_COEF = 0.995, 0.95, 0.2, 0.5, 0.005
 
 
 @lru_cache(maxsize=32)
@@ -62,6 +63,7 @@ class LearnerEpisode:
             reward = 2.0 * killed - 1.5 * died - 0.01 * hp_lost
         else:
             died = False
+        reward -= self._ghost_pressure(state)
         self.prev = {"kills": me["kills"], "deaths": me["deaths"], "hp": me["hp"]}
         if not self.alive:
             return {"move": "STAY", "fire": False, "target_id": None}
@@ -80,6 +82,22 @@ class LearnerEpisode:
         fire = bool(int(fire_a))
         return {"move": MOVES[int(move_a)], "fire": fire,
                 "target_id": fire_target(state) if fire else None}
+
+    @staticmethod
+    def _ghost_pressure(state: dict) -> float:
+        """Dense shaping: solid ghosts are instant kills (300 dmg vs 80 hp), steer early."""
+        me = state["me"]
+        pressure = 0.0
+        for entity in state.get("enemies", []):
+            if not str(entity.get("id", "")).startswith("GHOST"):
+                continue
+            weight = {"solid": 1.0, "fade_in": 0.5, "fade_out": 0.25}.get(entity.get("phase"), 0.0)
+            if not weight:
+                continue
+            distance = math.hypot(entity["x"] - me["x"], entity["y"] - me["y"])
+            if distance < 90.0:
+                pressure += 0.06 * weight * (1.0 - distance / 90.0)
+        return pressure
 
     def finish(self, points: int):
         """Terminal: credit placement points at the last acted frame, then run GAE."""
@@ -164,7 +182,8 @@ def ppo_update(net, optimiser, batch, options):
     x = torch.from_numpy(batch["obs"])
     move, fire = torch.from_numpy(batch["move"]), torch.from_numpy(batch["fire"])
     old_logp, adv, ret = torch.from_numpy(batch["old_logp"]), torch.from_numpy(batch["adv"]), torch.from_numpy(batch["ret"])
-    totals = {"policy": 0.0, "value": 0.0, "entropy": 0.0, "kl": 0.0, "samples": len(move)}
+    totals = {"policy": 0.0, "value": 0.0, "entropy": 0.0, "kl": 0.0}
+    accumulated = 0
     size = options.mini_batch
     for _ in range(options.update_epochs):
         order = torch.randperm(len(move))
@@ -191,12 +210,13 @@ def ppo_update(net, optimiser, batch, options):
             totals["value"] += float(value_loss) * len(part)
             totals["entropy"] += float(entropy) * len(part)
             totals["kl"] += abs(kl) * len(part)
+            accumulated += len(part)
             if abs(kl) > 0.02:
                 stop = True
                 break
         if stop:
             break
-    n = max(1, totals["samples"])
+    n = max(1, accumulated)
     return {key: totals[key] / n for key in ("policy", "value", "entropy", "kl")}
 
 
@@ -253,16 +273,16 @@ if __name__ == "__main__":
     parser.add_argument("--out", required=True)
     parser.add_argument("--matches", type=int, default=4000)
     parser.add_argument("--parallel", type=int, default=3)
-    parser.add_argument("--match-seconds", type=float, default=90.0)
+    parser.add_argument("--match-seconds", type=float, default=45.0)
     parser.add_argument("--seed-base", type=int, default=90000)
-    parser.add_argument("--learner-seats", default="0,1", help="CANONICAL seat indices run by the learner")
+    parser.add_argument("--learner-seats", default="0,1,2", help="CANONICAL seat indices run by the learner")
     parser.add_argument("--opponents", default="preset:阿满,preset:老王,preset:Chuck,random:x")
     parser.add_argument("--pool-size", type=int, default=5)
-    parser.add_argument("--snapshot-every", type=int, default=10)
-    parser.add_argument("--batch-episodes", type=int, default=12)
+    parser.add_argument("--snapshot-every", type=int, default=15)
+    parser.add_argument("--batch-episodes", type=int, default=24)
     parser.add_argument("--mini-batch", type=int, default=1024)
     parser.add_argument("--update-epochs", type=int, default=3)
-    parser.add_argument("--lr", type=float, default=3e-5)
+    parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--hidden", type=int, default=64)
     parser.add_argument("--entity", type=int, default=32)
     parser.add_argument("--threads", type=int, default=8)

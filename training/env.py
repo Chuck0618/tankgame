@@ -35,15 +35,20 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def random_policy(seed: int):
-    """Deterministic scripted policy: identical seed consumes rng identically per frame."""
+def random_policy(seed: int, fire: bool = False):
+    """Deterministic scripted filler policy.
+
+    Default fillers move randomly but never shoot: auto-aim makes shooting fillers
+    superhuman hunters, which distorts both league training and matchup evaluation.
+    """
 
     rng = random.Random(seed)
 
     def policy(state: dict) -> dict:
-        fire = rng.random() < 0.35
-        target = fire_target(state) if fire else None
-        return {"move": rng.choice(MOVES), "fire": bool(fire and target), "target_id": target}
+        move = rng.choice(MOVES)
+        want_fire = fire and rng.random() < 0.35
+        target = fire_target(state) if want_fire else None
+        return {"move": move, "fire": bool(target), "target_id": target}
 
     return policy
 
