@@ -46,6 +46,23 @@ def is_center_fortress(entity: dict) -> bool:
     return entity.get("name") == "Central Fortress"
 
 
+def fire_target(state: dict) -> str | None:
+    """Default shot target: nearest shootable visible enemy, like the hand strategies do.
+
+    The engine silently drops fire actions without a live target_id, so every NN
+    client must attach one; ghosts are not shootable tanks and never qualify.
+    """
+    me = state["me"]
+    best, best_distance = None, float("inf")
+    for entity in state.get("enemies", []):
+        if is_ghost(entity) or not entity.get("alive", True):
+            continue
+        distance = (entity["x"] - me["x"]) ** 2 + (entity["y"] - me["y"]) ** 2
+        if distance < best_distance:
+            best, best_distance = entity, distance
+    return best["id"] if best else None
+
+
 def _me_vector(me: dict, time_left: float) -> list[float]:
     dx, dy = _unit(me.get("angle", "STAY"))
     ammo = me.get("ammo")

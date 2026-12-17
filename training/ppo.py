@@ -18,6 +18,7 @@ import json
 import queue
 import sys
 import time
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -28,10 +29,16 @@ from torch.distributions import Categorical
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from training.env import CANONICAL, MOVES, free_port, make_workspace, play_match  # noqa: E402
 from training.evaluate import build_policy  # noqa: E402
-from training.features import encode_state  # noqa: E402
+from training.features import encode_state, fire_target  # noqa: E402
 from training.model import FEATURE_VERSION, TankNet, load_policy  # noqa: E402
 
 GAMMA, LAMBDA, CLIP, VALUE_COEF, ENTROPY_COEF = 0.995, 0.95, 0.2, 0.5, 0.01
+
+
+@lru_cache(maxsize=32)
+def frozen_policy(spec: str):
+    """Pool policies (presets, frozen checkpoints) load once, not once per match."""
+    return build_policy(spec, seed=4242)
 
 
 class LearnerEpisode:
@@ -70,7 +77,9 @@ class LearnerEpisode:
         self.rewards.append(reward)
         if died:
             self.alive = False  # Terminal: placement points land on this last row at finish().
-        return {"move": MOVES[int(move_a)], "fire": bool(int(fire_a)), "target_id": None}
+        fire = bool(int(fire_a))
+        return {"move": MOVES[int(move_a)], "fire": fire,
+                "target_id": fire_target(state) if fire else None}
 
     def finish(self, points: int):
         """Terminal: credit placement points at the last acted frame, then run GAE."""
@@ -106,17 +115,18 @@ def save(net: TankNet, options, path: Path, extra: dict | None = None):
 async def match_job(index, options, net, pool_specs, ready: asyncio.Queue, semaphore):
     async with semaphore:
         policies: dict = {}
-        learner_seats = [CANONICAL[(seat + index) % len(CANONICAL)] for seat in options.learner_seats]        episodes = {}
+        learner_seats = [CANONICAL[(seat + index) % len(CANONICAL)] for seat in options.learner_seats]
+        episodes = {}
         for seat in learner_seats:
             episode = LearnerEpisode(net, seat, seed=options.seed_base + 31 * index)
             policies[seat] = episodes[seat] = episode
-        opponents = pool_specs[index % len(pool_specs)]
         cursor = 0
         for seat in CANONICAL:
             if seat in policies:
                 continue
-            spec = opponents[cursor % len(opponents)]
-            policies[seat] = build_policy(spec, seed=options.seed_base + 977 * index + cursor)
+            spec = pool_specs[(index + cursor) % len(pool_specs)]
+            policies[seat] = (build_policy(spec, seed=options.seed_base + 977 * index + cursor)
+                              if spec.startswith("random:") else frozen_policy(spec))
             cursor += 1
         outcome = await play_match(policies, seed=options.seed_base + index,
                                    match_seconds=options.match_seconds, record=False,
@@ -138,11 +148,9 @@ async def rollout(options, net, pool_specs, ready: asyncio.Queue, stop: asyncio.
     index = 0
     inflight = set()
     while not stop.is_set():
-        while len(inflight) < options.parallel:
+        while len(inflight) < options.parallel and index < options.matches:
             inflight.add(asyncio.create_task(match_job(index, options, net, pool_specs, ready, semaphore)))
             index += 1
-            if index >= options.matches:
-                break
         if not inflight:
             break
         await asyncio.wait(inflight, return_when=asyncio.FIRST_COMPLETED)
@@ -199,7 +207,7 @@ async def main(options) -> int:
         bundle = torch.load(options.init, map_location="cpu", weights_only=False)
         net.load_state_dict(bundle["model"])
         print(f"warm start from {options.init}", flush=True)
-    pool_specs = [item.split("=", 1)[1] for item in options.opponents.split(",")]
+    pool_specs = [item.split("=", 1)[-1] for item in options.opponents.split(",")]
     out_dir = Path(options.out).parent
     optimiser = torch.optim.AdamW(net.parameters(), lr=options.lr)
     ready: asyncio.Queue = asyncio.Queue(maxsize=64)

@@ -72,13 +72,14 @@ def load_policy(checkpoint_path: str):
     net = TankNet(hidden=bundle.get("hidden", 64), entity=bundle.get("entity", 32))
     net.load_state_dict(bundle["model"])
     net.eval()
-    from training.features import MOVES, encode_state
+    from training.features import MOVES, encode_state, fire_target
 
     def policy(state: dict) -> dict:
         obs = torch.from_numpy(encode_state(state)[None, :])
         with torch.no_grad():
             move_logits, fire_logits, _ = net(obs)
-        return {"move": MOVES[int(move_logits.argmax(-1))],
-                "fire": bool(int(fire_logits.argmax(-1)) == 1), "target_id": None}
+        fire = bool(int(fire_logits.argmax(-1)) == 1)
+        return {"move": MOVES[int(move_logits.argmax(-1))], "fire": fire,
+                "target_id": fire_target(state) if fire else None}
 
     return net, policy

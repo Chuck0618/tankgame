@@ -20,6 +20,8 @@ from pathlib import Path
 
 import aiohttp
 
+from training.features import fire_target
+
 ROOT = Path(__file__).resolve().parents[1]
 CANONICAL = ["GPT", "Claude", "Gemini", "DeepSeek", "Qwen", "Kimi", "Grok", "Copilot"]
 MOVES = ("N", "NE", "E", "SE", "S", "SW", "W", "NW", "STAY")
@@ -39,7 +41,9 @@ def random_policy(seed: int):
     rng = random.Random(seed)
 
     def policy(state: dict) -> dict:
-        return {"move": rng.choice(MOVES), "fire": rng.random() < 0.35, "target_id": None}
+        fire = rng.random() < 0.35
+        target = fire_target(state) if fire else None
+        return {"move": rng.choice(MOVES), "fire": bool(fire and target), "target_id": target}
 
     return policy
 

@@ -18,7 +18,7 @@ from pathlib import Path
 import aiohttp
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from training.features import MOVES, encode_state  # noqa: E402
+from training.features import MOVES, encode_state, fire_target  # noqa: E402
 
 
 def build_policy(model_path: str):
@@ -30,8 +30,9 @@ def build_policy(model_path: str):
     def policy(state: dict) -> dict:
         obs = encode_state(state)[None, :].astype("float32")
         move_logits, fire_logits = session.run(None, {input_name: obs})[:2]
-        return {"move": MOVES[int(move_logits[0].argmax())],
-                "fire": bool(int(fire_logits[0].argmax()) == 1), "target_id": None}
+        fire = bool(int(fire_logits[0].argmax()) == 1)
+        return {"move": MOVES[int(move_logits[0].argmax())], "fire": fire,
+                "target_id": fire_target(state) if fire else None}
 
     return policy
 
