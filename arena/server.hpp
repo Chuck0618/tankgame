@@ -11,7 +11,7 @@
 namespace arena {
 class ArenaServer {
 public:
-    ArenaServer(Engine engine, std::string public_root, bool auto_start);
+    ArenaServer(Engine engine, std::string public_root, bool auto_start, bool fast = false, bool no_replay = false);
     void run(const std::string &host, int port);
 
 private:
@@ -28,6 +28,10 @@ private:
     asio::steady_timer timer;
     std::string public_root;
     bool auto_start, broadcast_started = false;
+    bool fast, no_replay;  // Training switches: lockstep stepping and no disk persistence.
+    bool awaiting_replies = false;
+    std::size_t expected_replies = 0, got_replies = 0;
+    static constexpr int fast_watchdog_ms = 200;
     std::map<handle, Peer, handle_less> peers;
     std::unordered_map<std::string, handle> ai_handles;
     std::unordered_map<int, std::unordered_map<std::string, json>> inbox;

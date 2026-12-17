@@ -91,9 +91,9 @@ static json normalize_strategy(const json &input, const json &base, const json &
     return result;
 }
 
-ArenaServer::ArenaServer(Engine engine_, std::string public_root_, bool auto_start_)
+ArenaServer::ArenaServer(Engine engine_, std::string public_root_, bool auto_start_, bool fast_, bool no_replay_)
     : engine(std::move(engine_)), timer(io), public_root(std::move(public_root_)),
-      auto_start(auto_start_) {
+      auto_start(auto_start_), fast(fast_), no_replay(no_replay_) {
     load_roster();
     load_strategies();
     load_match_settings();
@@ -695,6 +695,10 @@ void ArenaServer::accept_action(handle source, const json &message) {
     handle_less less;
     if (less(current, source) || less(source, current)) return;
     inbox[frame][tank] = message;
+    if (fast && awaiting_replies && frame == engine.frame_id && ++got_replies >= expected_replies) {
+        awaiting_replies = false;
+        tick();  // Lockstep: advance immediately instead of waiting for the wall clock.
+    }
 }
 
 void ArenaServer::control(const json &message) {
@@ -944,6 +948,7 @@ void ArenaServer::on_http(handle handle) {
 }
 
 void ArenaServer::save_replay() {
+    if (no_replay) return;  // Training runs never touch disk; results come from the live snapshot.
     if (engine.status != "ended" || replay_saved) return;
     auto replay = engine.replay();  // One immutable snapshot, serialized off the game loop.
     const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
@@ -972,7 +977,7 @@ void ArenaServer::tick() {
         save_replay();
         if (!restart_pending) {
             restart_pending = true;
-            restart_at = now + std::chrono::milliseconds(10000);
+            restart_at = now + std::chrono::milliseconds(fast ? 50 : 10000);
         } else if (now >= restart_at) {
             reset_match();
             sync_ai_registrations();
@@ -988,22 +993,32 @@ void ArenaServer::tick() {
             current = engine.step(actions);
             save_replay();
         }
+        int sent_states = 0;
         for (const auto &[name, handle] : ai_handles) {
             Tank *tank = nullptr;
             for (auto &candidate : engine.tanks) {
                 if (!candidate.fortress && candidate.name == name) { tank = &candidate; break; }
             }
-            if (tank) send_json(handle, engine.state_for(tank->id), true);
+            if (tank) { send_json(handle, engine.state_for(tank->id), true); ++sent_states; }
         }
         broadcast_started = true;
+        if (fast) { expected_replies = static_cast<std::size_t>(sent_states); got_replies = 0; awaiting_replies = sent_states > 0; }
     } else {
         broadcast_started = false;
+        if (fast) awaiting_replies = false;
     }
     publish(current.is_null() ? viewer_snapshot() : viewer_snapshot(current));
     schedule_tick();
 }
 
 void ArenaServer::schedule_tick() {
+    // Fast training mode: the next step runs from the last ACTION_REPLY; the timer
+    // here is only a watchdog so a stalled client can never deadlock the arena.
+    if (fast && awaiting_replies) {
+        timer.expires_after(std::chrono::milliseconds(fast_watchdog_ms));
+        timer.async_wait([this](const std::error_code &error) { if (!error) tick(); });
+        return;
+    }
     timer.expires_after(std::chrono::milliseconds(engine.config.tick_ms));
     timer.async_wait([this](const std::error_code &error) { if (!error) tick(); });
 }

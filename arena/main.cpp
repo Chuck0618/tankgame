@@ -11,6 +11,8 @@ int main(int argc, char **argv) {
         std::string host = "127.0.0.1";
         int port = 8000;
         bool auto_start = true;
+        unsigned long long seed = 0;
+        bool fast = false, no_replay = false;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             auto next = [&]() -> std::string {
@@ -28,12 +30,15 @@ int main(int argc, char **argv) {
                 while (std::getline(input, name, ',')) if (!name.empty()) names.push_back(name);
             } else if (arg == "--auto-start") auto_start = true;
             else if (arg == "--no-auto-start") auto_start = false;
+            else if (arg == "--seed") seed = std::stoull(next());
+            else if (arg == "--fast") fast = true;
+            else if (arg == "--no-replay") no_replay = true;
             else throw std::invalid_argument("unknown argument: " + arg);
         }
         if (names.size() < 2 || names.size() > 8 || port < 1 || port > 65535 || config.tick_ms < 10 ||
             config.tick_ms > 1000 || config.match_seconds <= 0 || config.bullet_speed <= 0 ||
             config.bullet_cooldown < 0) throw std::invalid_argument("invalid server configuration");
-        ArenaServer server(Engine(config, names), "public", auto_start);
+        ArenaServer server(Engine(config, names, seed), "public", auto_start, fast, no_replay);
         server.run(host, port);
         return 0;
     } catch (const std::exception &error) {

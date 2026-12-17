@@ -25,9 +25,10 @@ static std::string nearest_direction(double angle) {
     return directions[index];
 }
 
-Engine::Engine(GameConfig config_, std::vector<std::string> names_)
+Engine::Engine(GameConfig config_, std::vector<std::string> names_, unsigned long long seed)
     : config(config_), names(std::move(names_)), rng(std::random_device{}()) {
-    rng.seed(rng() ^ static_cast<unsigned long>(
+    if (seed) rng.seed(seed);  // Training/evaluation runs replay identically from a fixed seed.
+    else rng.seed(rng() ^ static_cast<unsigned long>(
         std::chrono::high_resolution_clock::now().time_since_epoch().count()));
     reset();
 }

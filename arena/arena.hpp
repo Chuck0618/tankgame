@@ -66,7 +66,7 @@ struct ValidatedAction { std::string move = "STAY"; bool fire = false; Tank *tar
 
 class Engine {
 public:
-    Engine(GameConfig config, std::vector<std::string> names);
+    Engine(GameConfig config, std::vector<std::string> names, unsigned long long seed = 0);
     void reset();
     void start();
     void sync_fortress();
