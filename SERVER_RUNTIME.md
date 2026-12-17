@@ -1,5 +1,7 @@
 # Jingdong deployment runtime
 
+> 通用部署、源码/实例分离和一键安装请以 [`DEPLOY.md`](DEPLOY.md) 为准；本文记录特定生产主机的历史运行环境。
+
 The working copy is `/home/jingdong/apps/tank`. The public control room is `https://huchq.cn:10004`, the read-only audience entry is `https://huchq.cn:10004/spectator`, and the complete manual is served at `/USER_GUIDE.md`.
 
 ## Processes

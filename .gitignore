@@ -16,3 +16,9 @@ node_modules/
 
 # deployment artifact served at the site root on the arena host
 /index.html
+
+# Runtime instance config is deployment state, not source code.
+/config/strategies.json
+/config/roster.json
+/config/match.json
+/.instance/

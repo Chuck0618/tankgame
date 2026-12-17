@@ -1,10 +1,10 @@
 {
   "ammo_infinite": false,
   "ammo_limit": 75,
-  "bullet_cooldown": 0.4,
+  "bullet_cooldown": 0.3,
   "bullet_damage": 25,
   "bullet_knockback": 17.0,
-  "bullet_speed": 340.0,
+  "bullet_speed": 440.0,
   "collision_damage": 200,
   "fortress_cooldown": 5.0,
   "fortress_enabled": true,

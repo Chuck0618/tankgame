@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
+# Start the separated deployment instance (see DEPLOY.md).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-mkdir -p "$ROOT/logs"
+# Legacy in-place deployments used logs/run.pid. Do not start a second server.
 if [[ -f "$ROOT/logs/run.pid" ]] && kill -0 "$(cat "$ROOT/logs/run.pid")" 2>/dev/null; then
-  echo "Tank Arena is already running: PID $(cat "$ROOT/logs/run.pid")"
+  echo "Legacy in-place Tank Arena is already running: PID $(cat "$ROOT/logs/run.pid")"
+  echo "Stop it with bash stop.sh, then see DEPLOY.md for migration."
   exit 0
 fi
-nohup bash "$ROOT/run.sh" >>"$ROOT/logs/run.log" 2>&1 &
-echo $! >"$ROOT/logs/run.pid"
-sleep 1
-kill -0 "$(cat "$ROOT/logs/run.pid")"
-echo "Tank Arena started: http://127.0.0.1:8000/"
+exec bash "$ROOT/deploy/tank.sh" start "$@"

@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
+# Backward-compatible container entrypoint; runtime state is in /instance.
 set -euo pipefail
-./build/tank-server --host 0.0.0.0 --port 8000 --auto-start &
-SERVER=$!
-python -m clients.launch &
-CLIENTS=$!
-cleanup() { kill "$CLIENTS" "$SERVER" 2>/dev/null || true; }
-trap cleanup EXIT INT TERM
-wait -n "$SERVER" "$CLIENTS"
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+export TANK_INSTANCE="${TANK_INSTANCE:-/instance}"
+export TANK_HOST="${TANK_HOST:-0.0.0.0}"
+exec bash "$ROOT/deploy/tank.sh" run "$@"

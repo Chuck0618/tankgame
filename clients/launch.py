@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -18,7 +19,11 @@ def main() -> None:
     args = parser.parse_args()
     names_arg = args.names
     if names_arg is None:
-        roster = Path(__file__).resolve().parents[1] / 'config' / 'roster.json'
+        # Deployment instances keep writable config outside the source tree.
+        config_dir = Path(os.environ.get("TANK_CONFIG_DIR", str(Path.cwd() / "config")))
+        roster = config_dir / 'roster.json'
+        if not roster.exists():
+            roster = Path(__file__).resolve().parents[1] / 'config' / 'roster.json'
         try:
             saved = json.loads(roster.read_text()).get('names', [])
             names_arg = ','.join(saved) if saved else 'GPT,Claude,Gemini,DeepSeek,Qwen,Kimi,Grok,Copilot'

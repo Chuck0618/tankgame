@@ -49,39 +49,36 @@ def decide(state):          # 服务器每隔一小会儿就把战场情况发�
 
 ## 快速上手
 
-### 1. 准备依赖
-- 一个支持 C++17 的编译器（`g++` 或 `clang`，带 `make`）
-- Python 3.9+（只需第三方库 `aiohttp`，其它都是标准库）
+### 一键部署（推荐）
 
-第三方 C++ 依赖（asio、websocketpp、nlohmann/json）已经放在 `third_party/` 里，
-**不用额外装**。
-
-### 2. 编译服务器
 ```bash
-make all          # 产物：build/tank-server
+bash deploy/tank.sh deploy
 ```
 
-### 3. 装 Python 依赖（建议用虚拟环境）
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-```
-> `run.sh` 会自动优先使用 `.venv/bin/python`（如果存在）。不想用虚拟环境也行，
-> 只要系统 Python 装了 `aiohttp` 即可。
+该命令自动安装 Python 依赖、编译 C++ 服务器、创建独立运行实例并启动 8 个 AI。
+打开 **http://127.0.0.1:8000/** 是操控台，**/spectator** 是纯观战页。
 
-### 4. 一键启动
-```bash
-./start.sh        # 后台启动服务器 + 8 个 AI；日志在 logs/
-```
-启动后打开浏览器访问 **http://127.0.0.1:8000/** 就是操控台，
-**http://127.0.0.1:8000/spectator** 是纯观战页。
+新机器甚至没有源码时，可直接：
 
-想前台跑（看日志、Ctrl-C 退出）：`./run.sh`
-
-### 5. 停止
 ```bash
-./stop.sh
+curl -fsSL https://raw.githubusercontent.com/Chuck0618/tankgame/main/deploy/bootstrap.sh | bash
 ```
+
+**源码与运行环境已分离**：配置、战绩、日志、回放和虚拟环境都在
+`~/tankgame-instance/`（可用 `TANK_INSTANCE` 修改），不会写入 Git 工作区。
+完整的生产部署、升级、迁移、Caddy 公网配置见 **[DEPLOY.md](DEPLOY.md)**。
+
+### 开发与停止
+
+```bash
+./start.sh        # 后台启动；等价于 bash deploy/tank.sh start
+./stop.sh         # 停止
+./run.sh          # 前台运行（Ctrl-C 退出）
+make all          # 只编译服务器
+make test         # 单元与集成测试
+```
+
+只想本机测试或换端口：`TANK_HOST=127.0.0.1 TANK_PORT=18000 TANK_INSTANCE=/tmp/tank-test bash deploy/tank.sh deploy`。
 
 ### 6. 重新编译（改了 C++ 代码后）
 ```bash
@@ -193,7 +190,9 @@ make test          # 上面两个都跑
 
 ## 部署与访问入口（概要）
 
-- 本机用 systemd 服务 `tankgame` 运行，以低权限用户 `tankai` 身份、并带 CPU/内存/文件系统
+- **标准部署与一键安装见 [`DEPLOY.md`](DEPLOY.md)**：源码与运行实例分离，实例默认在
+  `~/tankgame-instance/`。
+- 本机可用 systemd 服务 `tankgame` 运行，以低权限用户 `tankai` 身份、并带 CPU/内存/文件系统
   限制（详见 `SERVER_RUNTIME.md`）。
 - 公网访问走两条独立链路：`tankgame.huchq.cn`（frp 隧道）与 `tankgame2.huchq.cn`（Mesh 直连）。
   观战对所有人开放；**操控台、所有写操作、策略代码读取需要登录**（basic_auth）。
