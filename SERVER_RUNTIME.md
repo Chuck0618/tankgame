@@ -1,44 +1,66 @@
-# Jingdong deployment runtime
+# Jingdong production runtime
 
-> 通用部署、源码/实例分离和一键安装请以 [`DEPLOY.md`](DEPLOY.md) 为准；本文记录特定生产主机的历史运行环境。
+生产服务只部署在 jingdong；本地 checkout 仅用于开发、策略修改和测试。
 
-The working copy is `/home/jingdong/apps/tank`. The public control room is `https://huchq.cn:10004`, the read-only audience entry is `https://huchq.cn:10004/spectator`, and the complete manual is served at `/USER_GUIDE.md`.
+## Topology
 
-## Processes
+```text
+GitHub main
+  → /home/jingdong/apps/tank/                 source checkout (read-only at runtime)
+  → /home/jingdong/apps/tank-instance/        writable runtime instance
+      config/  data/  logs/  .venv/  presets/
+      replays -> /mnt/nfs/tankgame/replays   NFS capacity storage
 
-The C++17 server is compiled with `make all`. Replay frames are stored as compact JSON strings instead of nested JSON object trees. A single background replay worker parses and writes completed replays outside the fixed-tick game loop; viewer snapshots are serialized once per tick for all viewers and skipped entirely when no viewer is connected. Python wheels required by `aiohttp` are extracted locally into `.runtime/`; `run.sh` adds that directory to `PYTHONPATH`. The launcher starts eight independent Python carriers: GPT, Claude, Gemini, DeepSeek, Qwen, Kimi, Grok, and Copilot. The first four enter by default; the panel or `/api/roster` selects any 2–8 without restarting carriers.
+https://huchq.cn:10004 → Caddy → 127.0.0.1:8000
+```
 
-There is no preparation phase. Automatic start is enabled by default. A completed match saves its replay and permanent records, displays settlement history for ten seconds, and resets to a fresh non-overlapping random map. Use `TANK_AUTO_START=0 bash start.sh` only when a manual Start command is preferred once all selected clients are online.
+The public control room is `https://huchq.cn:10004`; the read-only audience entry is
+`https://huchq.cn:10004/spectator`. Caddy needs no route changes.
 
-The optional fortress is a non-player arena hazard. Continuous background music is synthesized in the browser and needs no server-side audio process. Caddy continues to proxy the internal C++ listener on port 8000; no route changes are required.
+## One-command operations
 
-## Start and stop
+Run on jingdong:
 
 ```bash
 cd /home/jingdong/apps/tank
-bash start.sh
-bash stop.sh
+bash deploy/jingdong.sh deploy    # install and start
+bash deploy/jingdong.sh update    # git pull, rebuild, restart if running
+bash deploy/jingdong.sh status
+bash deploy/jingdong.sh logs
+bash deploy/jingdong.sh stop
 ```
 
-Runtime logs and PID state are under `logs/`. Stopping terminates the launcher, server, and AI child processes together.
+`deploy/jingdong.sh` sets `TANK_INSTANCE=/home/jingdong/apps/tank-instance`,
+`TANK_HOST=127.0.0.1`, `TANK_PORT=8000`, and
+`TANK_REPLAYS_DIR=/mnt/nfs/tankgame/replays`. Override `TANK_PORT=8001` for a
+staging instance before production cutover.
+
+## Persistent files
+
+- `config/roster.json`: hosted names and the active 2–8 player subset;
+- `config/strategies.json`: current player code and custom-preset metadata;
+- `config/match.json`: validated match parameters;
+- `data/stats.json` and `data/history.json`: permanent records;
+- `/mnt/nfs/tankgame/replays/`: completed-match replay files.
+
+Back up `config/` and `data/` before migration. Runtime writes never go into the
+source checkout, so `git status` remains clean. `replays/` is the only large data
+set and lives on NFS; source code deliberately stays on the local disk because it
+is tiny and should not depend on NFS availability.
 
 ## Rebuild and test
 
 ```bash
 make all
 make unit
-PYTHONPATH="$PWD/.runtime" make integration
+.venv/bin/python tests/integration.py   # local development checkout
 ```
 
-For browser verification, use a machine with Playwright installed and set `ARENA_URL` when testing the public HTTPS endpoint.
+The integration suite uses its own temporary directory, canonical carriers and
+port 8011; it does not touch the production instance.
 
-## Persistent files
+## Recovery
 
-- `config/roster.json`: eight hosted names and the active 2–8 player subset;
-- `config/strategies.json`: all players' current Python code and switches;
-- `config/match.json`: validated match parameters;
-- `data/stats.json`: permanent name-keyed career records;
-- `data/history.json`: newest 20 structured settlements;
-- `replays/`: completed-match replay files.
-
-Preserve `config/` and `data/` during deployment. `.runtime/`, `build/`, `logs/`, generated `data/` records, and replay files are excluded from source control. Vendored C++ dependencies under `third_party/` require no Boost installation.
+If a release fails, restore the previous Git commit and rebuild, or restore the
+saved `config/` and `data/` from `/mnt/nfs/tankgame/backups/`. The Caddy public
+endpoint can remain unchanged throughout recovery.

@@ -16,6 +16,7 @@ SRC="${TANK_SRC:-${SRC:-$SRC_DEFAULT}}"
 HOST="${TANK_HOST:-${HOST:-0.0.0.0}}"
 PORT="${TANK_PORT:-${PORT:-8000}}"
 AUTO_START="${TANK_AUTO_START:-${AUTO_START:-1}}"
+REPLAYS_DIR="${TANK_REPLAYS_DIR:-${REPLAYS_DIR:-}}"
 VENV_PY="$INSTANCE/.venv/bin/python"
 
 log() { printf '\033[1;32m[tank]\033[0m %s\n' "$*"; }
@@ -41,7 +42,18 @@ install() {
   [[ -f "$SRC/arena/main.cpp" ]] || die "Source tree not found: $SRC"
   log "Source:   $SRC"
   log "Instance: $INSTANCE"
-  mkdir -p "$INSTANCE"/{config,data,logs,replays,presets}
+  mkdir -p "$INSTANCE"/{config,data,logs,presets}
+  if [[ -n "$REPLAYS_DIR" ]]; then
+    log "Replay storage: $REPLAYS_DIR"
+    mkdir -p "$REPLAYS_DIR"
+    if [[ -d "$INSTANCE/replays" && ! -L "$INSTANCE/replays" ]]; then
+      [[ -z "$(ls -A "$INSTANCE/replays")" ]] || die "$INSTANCE/replays is non-empty; move its contents to $REPLAYS_DIR first"
+      rmdir "$INSTANCE/replays"
+    fi
+    ln -sfn "$REPLAYS_DIR" "$INSTANCE/replays"
+  else
+    mkdir -p "$INSTANCE/replays"
+  fi
 
   log "Creating Python virtual environment"
   [[ -x "$VENV_PY" ]] || python3 -m venv "$INSTANCE/.venv"
@@ -68,6 +80,7 @@ install() {
     printf 'HOST=%q\n' "$HOST"
     printf 'PORT=%q\n' "$PORT"
     printf 'AUTO_START=%q\n' "$AUTO_START"
+    printf 'REPLAYS_DIR=%q\n' "$REPLAYS_DIR"
   } >"$INSTANCE/deployment.env"
   log "Install complete"
 }

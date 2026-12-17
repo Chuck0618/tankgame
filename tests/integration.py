@@ -118,8 +118,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="tank-arena-integration-") as directory:
         work = Path(directory)
         (work / "config").mkdir()
-        for name in ("roster.json", "strategies.json", "match.json"):
-            shutil.copy2(ROOT / "config" / name, work / "config" / name)
+        # Use the canonical eight carriers and built-in strategy defaults, not
+        # the production panel's custom roster/code. This keeps the suite hermetic.
+        carrier_names = ["GPT", "Claude", "Gemini", "DeepSeek", "Qwen", "Kimi", "Grok", "Copilot"]
+        (work / "config" / "roster.json").write_text(json.dumps({
+            "names": carrier_names, "active": carrier_names[:4],
+        }))
+        shutil.copy2(ROOT / "config" / "match.json", work / "config" / "match.json")
         match = json.loads((work / "config" / "match.json").read_text())
         match.update(match_seconds=3, fortress_enabled=False)
         (work / "config" / "match.json").write_text(json.dumps(match))
@@ -130,6 +135,7 @@ def main():
             wait_for_health(work)
             clients = subprocess.Popen([
                 sys.executable, "-m", "clients.launch", "--server", f"ws://127.0.0.1:{PORT}/ws/ai",
+                "--names", ",".join(carrier_names),
             ], cwd=ROOT, stdout=client_output, stderr=subprocess.STDOUT)
             ended = asyncio.run(watch_first_match())
 

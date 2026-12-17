@@ -75,6 +75,20 @@ docker run -d --name tankgame -p 8000:8000 -v tankgame-instance:/instance tankga
 
 源码在容器 `/app`，所有运行状态在卷 `/instance`；重建镜像不会丢失挂载卷中的配置和战绩。
 
+### jingdong 生产实例
+
+生产只在 jingdong 运行，本地不做持久部署。登录 jingdong 后：
+
+```bash
+cd /home/jingdong/apps/tank
+bash deploy/jingdong.sh deploy   # 首次安装/启动
+bash deploy/jingdong.sh update   # 以后更新
+```
+
+该入口固定使用 `/home/jingdong/apps/tank-instance`，回放软链到
+`/mnt/nfs/tankgame/replays`；Caddy 继续代理 `127.0.0.1:8000`，公网入口不变。
+需要临时验证时可用 `TANK_PORT=8001 bash deploy/jingdong.sh start` 起预发实例。
+
 ## 3. 常用命令
 
 ```bash
@@ -97,6 +111,7 @@ bash deploy/tank.sh update     # git pull + 重新安装；运行中则自动重
 | `TANK_PORT` | `8000` | HTTP/WebSocket 端口 |
 | `TANK_HOST` | `0.0.0.0` | 监听地址；仅本机测试用 `127.0.0.1` |
 | `TANK_AUTO_START` | `1` | `0` 时等待面板手动开始 |
+| `TANK_REPLAYS_DIR` | 空（实例内） | 外置回放目录；自动建软链，适合 NFS/大容量盘 |
 | `TANK_SRC` | 脚本所在仓库 | 源码目录（一般无需设置） |
 | `TANK_INSTALL_DEPS` | `1` | 缺依赖时是否允许 apt 自动安装 |
 | `TANK_HOME` | `~/tankgame` | bootstrap 的 clone 位置 |

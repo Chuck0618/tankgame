@@ -192,8 +192,9 @@ make test          # 上面两个都跑
 
 - **标准部署与一键安装见 [`DEPLOY.md`](DEPLOY.md)**：源码与运行实例分离，实例默认在
   `~/tankgame-instance/`。
-- 本机可用 systemd 服务 `tankgame` 运行，以低权限用户 `tankai` 身份、并带 CPU/内存/文件系统
-  限制（详见 `SERVER_RUNTIME.md`）。
+- **生产只部署在 jingdong**：源码 `/home/jingdong/apps/tank`，实例
+  `/home/jingdong/apps/tank-instance`，回放写 NFS；本地不做持久生产部署。
+  生产运维详见 [`SERVER_RUNTIME.md`](SERVER_RUNTIME.md)。
 - 公网访问走两条独立链路：`tankgame.huchq.cn`（frp 隧道）与 `tankgame2.huchq.cn`（Mesh 直连）。
   观战对所有人开放；**操控台、所有写操作、策略代码读取需要登录**（basic_auth）。
 - 完整运维说明见 [`SERVER_RUNTIME.md`](SERVER_RUNTIME.md)，完整使用手册见

@@ -392,10 +392,13 @@ int main() {
         assert(fort->x == 200 && fort->knockback_left == 0);  // The fortress is fixed terrain.
     }
     {
-        GameConfig cfg = test_config(100); cfg.ghost_count = true;
+        GameConfig cfg = test_config(100); cfg.ghost_count = 1;
         cfg.ghost_hidden_min_seconds = cfg.ghost_hidden_max_seconds = .1;
         cfg.ghost_fade_seconds = .2; cfg.ghost_solid_seconds = .3;
-        Engine e(cfg, {"A", "B"}); e.status = "running";
+        // Isolate the phase machine: ghost/wall damage could otherwise eliminate
+        // one of the two random tanks and finish the match before all phases run.
+        cfg.ghost_damage = 0; cfg.wall_damage_rate = 0;
+        Engine e(cfg, {"A", "B"}); e.status = "running"; e.walls.clear();
         std::set<std::string> phases;
         for (int i = 0; i < 9; ++i) { e.step({}); phases.insert(e.ghosts[0].phase); }
         assert(phases.count("fade_in") && phases.count("solid") && phases.count("fade_out") && phases.count("hidden"));
