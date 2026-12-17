@@ -25,6 +25,7 @@ die() { printf '\033[1;31m[tank] ERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 check_deps() {
   local missing=() cmd
   for cmd in g++ make python3 curl; do command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd"); done
+  python3 -c 'import ensurepip' >/dev/null 2>&1 || missing+=("python3-venv")
   if ((${#missing[@]})); then
     if [[ "${TANK_INSTALL_DEPS:-1}" == "1" ]] && command -v apt-get >/dev/null 2>&1; then
       log "Installing build dependencies with apt-get (may ask for sudo password)"
@@ -35,6 +36,7 @@ check_deps() {
     fi
   fi
   for cmd in g++ make python3 curl; do command -v "$cmd" >/dev/null 2>&1 || die "Still missing: $cmd"; done
+  python3 -c 'import ensurepip' >/dev/null 2>&1 || die "Python venv support missing (install python3-venv)"
 }
 
 install() {
@@ -56,7 +58,10 @@ install() {
   fi
 
   log "Creating Python virtual environment"
-  [[ -x "$VENV_PY" ]] || python3 -m venv "$INSTANCE/.venv"
+  if [[ ! -x "$VENV_PY" || ! -x "$INSTANCE/.venv/bin/pip" ]]; then
+    rm -rf "$INSTANCE/.venv"
+    python3 -m venv "$INSTANCE/.venv"
+  fi
   "$INSTANCE/.venv/bin/pip" install --disable-pip-version-check -q -r "$SRC/requirements.txt"
 
   log "Building C++ server"
