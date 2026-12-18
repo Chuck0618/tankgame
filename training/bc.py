@@ -108,7 +108,8 @@ def main() -> int:
             loss.backward()
             optimiser.step()
             running += float(loss.detach()) * len(part)
-        val = evaluate(net, obs, idx, move[val_index], fire[val_index], options.batch, options.window)
+        val = evaluate(net, obs, idx[val_index], move[val_index], fire[val_index],
+                       options.batch, options.window)
         record = {"epoch": epoch, "train_loss": running / len(train_index), **val,
                   "seconds": round(time.monotonic() - started, 1)}
         history.append(record)
