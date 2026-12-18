@@ -16,6 +16,7 @@ import asyncio
 import importlib
 import json
 import math
+import os
 import random
 import statistics
 import sys
@@ -27,7 +28,7 @@ from clients.sandbox import SAFE_BUILTINS, validate_strategy_code  # noqa: E402
 from training.env import CANONICAL, MOVES, play_match, random_policy  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-PRESET_SOURCE = ROOT / "config" / "strategies.example.json"
+PRESET_SOURCE = Path(os.environ.get("TANK_STRATEGIES_FILE", ROOT / "config" / "strategies.example.json"))
 
 
 def preset_policy(name: str, seed: int = 1234):
