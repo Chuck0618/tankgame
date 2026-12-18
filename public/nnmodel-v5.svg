@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1210" viewBox="0 0 1240 1210" font-family="system-ui,'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8da2ad"/>
+    </marker>
+    <marker id="arrLime" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b7ec74"/>
+    </marker>
+  </defs>
+
+  <rect width="1240" height="1210" fill="#0c141c"/>
+
+  <text x="40" y="46" font-size="20" font-weight="700" fill="#edf4f2">TankNet v5 · 集合输入坦克策略网络（等量信息编码）</text>
+  <text x="40" y="72" font-size="12.5" fill="#8da2ad">318,124 参数 · ONNX 单文件 1.2 MB · CPU 单帧 &lt;1 ms（50 ms 锁步预算绰绰有余）· 层尺寸取自 bc-v5.pt 实测</text>
+
+  <!-- ① input bar -->
+  <text x="40" y="106" font-size="14" font-weight="700" fill="#ffd080">① 一帧观测 = 863 float · 定长槽位布局</text>
+  <rect x="40"  y="118" width="26"  height="46" fill="#ffd080" opacity="0.9"/>
+  <rect x="66"  y="118" width="622" height="46" fill="#ff8054" opacity="0.85"/>
+  <rect x="688" y="118" width="429" height="46" fill="#b7ec74" opacity="0.8"/>
+  <rect x="1117" y="118" width="81" height="46" fill="#7fb6c9" opacity="0.85"/>
+  <text x="53"  y="112" font-size="11" fill="#ffd080" text-anchor="middle">me 19</text>
+  <text x="377" y="146" font-size="13" fill="#241207" text-anchor="middle" font-weight="700">enemies 16 槽 × 29 维 = 464（含 hidden 幽灵 · kills/ammo/last_move…）</text>
+  <text x="902" y="146" font-size="13" fill="#15230a" text-anchor="middle" font-weight="700">bullets 40 槽 × 8 = 320</text>
+  <text x="1157" y="112" font-size="11" fill="#7fb6c9" text-anchor="middle">wall 60</text>
+  <text x="40" y="188" font-size="11.5" fill="#8da2ad">空槽全零补齐，每槽末位是"有效"标记 ·  5 帧叠放（每帧 0.05 s）= 4315 float ≈ 0.25 秒记忆</text>
+
+  <line x1="53" y1="164" x2="53" y2="226" stroke="#8da2ad" marker-end="url(#arr)"/>
+  <line x1="377" y1="164" x2="377" y2="226" stroke="#8da2ad" marker-end="url(#arr)"/>
+  <line x1="902" y1="164" x2="902" y2="226" stroke="#8da2ad" marker-end="url(#arr)"/>
+  <line x1="1157" y1="164" x2="1157" y2="226" stroke="#8da2ad" marker-end="url(#arr)"/>
+
+  <!-- ② encoders -->
+  <g>
+    <rect x="40" y="226" width="280" height="118" rx="8" fill="#111d27" stroke="#ffd080"/>
+    <text x="56" y="252" font-size="14" font-weight="700" fill="#ffd080">自身编码器 me</text>
+    <text x="56" y="278" font-size="13" fill="#edf4f2" font-family="ui-monospace,Consolas,monospace">19 → 64 → 64 (ReLU)</text>
+    <text x="56" y="300" font-size="11.5" fill="#8da2ad">全场只有我一条</text>
+    <text x="56" y="330" font-size="11.5" fill="#8da2ad">参数 5,440</text>
+
+    <rect x="333" y="226" width="280" height="118" rx="8" fill="#111d27" stroke="#ff8054"/>
+    <text x="349" y="252" font-size="14" font-weight="700" fill="#ff8054">敌人编码器 enemy</text>
+    <text x="349" y="278" font-size="13" fill="#edf4f2" font-family="ui-monospace,Consolas,monospace">29 → 32 → 64 (ReLU)</text>
+    <text x="349" y="300" font-size="11.5" fill="#8da2ad">16 个槽共用同一套权重</text>
+    <text x="349" y="330" font-size="11.5" fill="#8da2ad">参数 3,072</text>
+
+    <rect x="626" y="226" width="280" height="118" rx="8" fill="#111d27" stroke="#b7ec74"/>
+    <text x="642" y="252" font-size="14" font-weight="700" fill="#b7ec74">子弹编码器 bullet</text>
+    <text x="642" y="278" font-size="13" fill="#edf4f2" font-family="ui-monospace,Consolas,monospace">8 → 32 → 64 (ReLU)</text>
+    <text x="642" y="300" font-size="11.5" fill="#8da2ad">40 个槽共用同一套权重</text>
+    <text x="642" y="330" font-size="11.5" fill="#8da2ad">参数 2,400</text>
+
+    <rect x="919" y="226" width="280" height="118" rx="8" fill="#111d27" stroke="#7fb6c9"/>
+    <text x="935" y="252" font-size="14" font-weight="700" fill="#7fb6c9">墙体编码器 wall</text>
+    <text x="935" y="278" font-size="13" fill="#edf4f2" font-family="ui-monospace,Consolas,monospace">5 → 32 → 64 (ReLU)</text>
+    <text x="935" y="300" font-size="11.5" fill="#8da2ad">12 个槽共用同一套权重</text>
+    <text x="935" y="330" font-size="11.5" fill="#8da2ad">参数 2,304</text>
+  </g>
+
+  <line x1="180" y1="344" x2="180" y2="386" stroke="#8da2ad" marker-end="url(#arr)"/>
+  <line x1="473" y1="344" x2="473" y2="386" stroke="#8da2ad" marker-end="url(#arr)"/>
+  <line x1="766" y1="344" x2="766" y2="386" stroke="#8da2ad" marker-end="url(#arr)"/>
+  <line x1="1059" y1="344" x2="1059" y2="386" stroke="#8da2ad" marker-end="url(#arr)"/>
+
+  <!-- ③ pooling -->
+  <rect x="40" y="386" width="1159" height="86" rx="8" fill="#162430" stroke="#293947"/>
+  <text x="56" y="412" font-size="14" font-weight="700" fill="#edf4f2">② masked mean + max 池化 —— 把"一堆槽"聚合成一个向量（DeepSets 式集合输入）</text>
+  <text x="56" y="436" font-size="12" fill="#8da2ad">无效槽不参与均值也不参与最大值 → 敌人换个顺序、少了一个、子弹多了几颗，输出都不变（置换不变性）</text>
+  <text x="56" y="458" font-size="12.5" fill="#b7ec74">单帧摘要 448 = me 64 + 敌人(mean64+max64) + 子弹 128 + 墙 128</text>
+
+  <line x1="620" y1="472" x2="620" y2="506" stroke="#8da2ad" marker-end="url(#arr)"/>
+
+  <!-- ④ frame stack -->
+  <text x="40" y="545" font-size="14" font-weight="700" fill="#ffd080">③ 5 帧拼接</text>
+  <text x="40" y="565" font-size="11.5" fill="#8da2ad">唯一的"记忆"（无 RNN）</text>
+  <g font-size="12" text-anchor="middle">
+    <rect x="250" y="512" width="150" height="54" rx="6" fill="#111d27" stroke="#293947"/>
+    <text x="325" y="534" fill="#8da2ad">f(t−4)</text><text x="325" y="554" fill="#edf4f2">448</text>
+    <rect x="424" y="512" width="150" height="54" rx="6" fill="#111d27" stroke="#293947"/>
+    <text x="499" y="534" fill="#8da2ad">f(t−3)</text><text x="499" y="554" fill="#edf4f2">448</text>
+    <rect x="598" y="512" width="150" height="54" rx="6" fill="#111d27" stroke="#293947"/>
+    <text x="673" y="534" fill="#8da2ad">f(t−2)</text><text x="673" y="554" fill="#edf4f2">448</text>
+    <rect x="772" y="512" width="150" height="54" rx="6" fill="#111d27" stroke="#293947"/>
+    <text x="847" y="534" fill="#8da2ad">f(t−1)</text><text x="847" y="554" fill="#edf4f2">448</text>
+    <rect x="946" y="512" width="150" height="54" rx="6" fill="#111d27" stroke="#b7ec74"/>
+    <text x="1021" y="534" fill="#b7ec74">f(t) 本帧</text><text x="1021" y="554" fill="#edf4f2">448</text>
+  </g>
+  <text x="1112" y="545" font-size="13" fill="#edf4f2">= 2240</text>
+
+  <line x1="620" y1="566" x2="620" y2="606" stroke="#8da2ad" marker-end="url(#arr)"/>
+
+  <!-- ⑤ trunk + param budget -->
+  <rect x="40" y="606" width="740" height="112" rx="8" fill="#111d27" stroke="#ff8054" stroke-width="1.6"/>
+  <text x="56" y="634" font-size="15" font-weight="700" fill="#ff8054">④ 共享主干 trunk（全局唯一的"大脑"）</text>
+  <text x="56" y="660" font-size="13.5" fill="#edf4f2" font-family="ui-monospace,Consolas,monospace">2240 → 128 → 128 (ReLU)</text>
+  <text x="56" y="684" font-size="12" fill="#8da2ad">一个 2240×128 的大矩阵独占 286,720 参数——网络的"空间感"全押在这里，</text>
+  <text x="56" y="702" font-size="12" fill="#8da2ad">这也是判定 v3 表达力见顶、以及下一轮换 GRU/注意力的依据。</text>
+
+  <rect x="800" y="606" width="399" height="112" rx="8" fill="#162430" stroke="#293947"/>
+  <text x="816" y="630" font-size="13" font-weight="700" fill="#edf4f2">参数分配（共 318,124）</text>
+  <text x="816" y="656" font-size="12" fill="#ff8054">主干 303,360 · 95.4%</text>
+  <rect x="960" y="646" width="200" height="10" fill="#ff8054" opacity="0.85"/>
+  <text x="816" y="682" font-size="12" fill="#b7ec74">4 个编码器 13,216 · 4.2%</text>
+  <rect x="990" y="672" width="34" height="10" fill="#b7ec74" opacity="0.85"/>
+  <text x="816" y="708" font-size="12" fill="#7fb6c9">3 个头 1,548 · 0.5%</text>
+  <rect x="990" y="698" width="5" height="10" fill="#7fb6c9"/>
+
+  <line x1="225" y1="718" x2="225" y2="756" stroke="#b7ec74" marker-end="url(#arrLime)"/>
+  <line x1="619" y1="718" x2="619" y2="756" stroke="#b7ec74" marker-end="url(#arrLime)"/>
+  <line x1="1013" y1="718" x2="1013" y2="756" stroke="#8da2ad" stroke-dasharray="4 4" marker-end="url(#arr)"/>
+
+  <!-- ⑥ heads -->
+  <rect x="40" y="756" width="370" height="104" rx="8" fill="#111d27" stroke="#b7ec74"/>
+  <text x="56" y="782" font-size="14" font-weight="700" fill="#b7ec74">⑤ 动作头 move_head</text>
+  <text x="56" y="806" font-size="13" fill="#edf4f2" font-family="ui-monospace,Consolas,monospace">128 → 9 logits → argmax</text>
+  <text x="56" y="830" font-size="12" fill="#8da2ad">N/NE/E/SE/S/SW/W/NW/STAY</text>
+  <text x="56" y="848" font-size="11.5" fill="#8da2ad">BC 期还会加类不平衡加权</text>
+
+  <rect x="434" y="756" width="370" height="104" rx="8" fill="#111d27" stroke="#ff8054"/>
+  <text x="450" y="782" font-size="14" font-weight="700" fill="#ff8054">开火头 fire_head</text>
+  <text x="450" y="806" font-size="13" fill="#edf4f2" font-family="ui-monospace,Consolas,monospace">128 → 2 logits → argmax</text>
+  <text x="450" y="830" font-size="12" fill="#8da2ad">要不要开火（正样本仅 4.6%，</text>
+  <text x="450" y="848" font-size="12" fill="#8da2ad">用 pos_weight=5 拉平）</text>
+
+  <rect x="828" y="756" width="371" height="104" rx="8" fill="#111d27" stroke="#8da2ad" stroke-dasharray="5 4"/>
+  <text x="844" y="782" font-size="14" font-weight="700" fill="#8da2ad">价值头 value_head（仅训练）</text>
+  <text x="844" y="806" font-size="13" fill="#edf4f2" font-family="ui-monospace,Consolas,monospace">128 → 1（局面值多少分）</text>
+  <text x="844" y="830" font-size="12" fill="#8da2ad">PPO 算 GAE 优势用；上线推理不读它，</text>
+  <text x="844" y="848" font-size="12" fill="#8da2ad">但留着可做回放胜率曲线</text>
+
+  <line x1="225" y1="860" x2="225" y2="896" stroke="#b7ec74" marker-end="url(#arrLime)"/>
+  <line x1="619" y1="860" x2="619" y2="896" stroke="#b7ec74" marker-end="url(#arrLime)"/>
+
+  <!-- ⑦ output -->
+  <rect x="40" y="896" width="764" height="56" rx="28" fill="#0c141c" stroke="#b7ec74" stroke-width="1.4"/>
+  <text x="70" y="930" font-size="14" fill="#b7ec74" font-family="ui-monospace,Consolas,monospace">{"move":"NE","fire":true,"target_id":"T5"}</text>
+  <text x="560" y="930" font-size="12" fill="#8da2ad">→ WS /ws/ai，引擎下一帧执行（目标 id 由 fire_target 距离规则给出）</text>
+
+  <rect x="828" y="896" width="371" height="56" rx="8" fill="#162430" stroke="#293947"/>
+  <text x="844" y="920" font-size="12.5" fill="#edf4f2">部署链：torch ckpt → export_onnx（权重内联）</text>
+  <text x="844" y="940" font-size="12" fill="#8da2ad">单文件 .onnx 1.2 MB → onnxruntime CPU（对拍误差 2×10⁻⁶）</text>
+
+  <!-- notes -->
+  <rect x="40" y="984" width="1159" height="176" rx="8" fill="#111d27" stroke="#293947"/>
+  <text x="58" y="1012" font-size="14" font-weight="700" fill="#ffd080">⑥ 读懂这张图的三把钥匙</text>
+  <text x="58" y="1042" font-size="12.5" fill="#edf4f2">▪ 集合输入 = 不数编号。16 个敌人槽随便打乱，输出不变；网络不认识"阿满"，只看每敌的 29 维特征。对手机动改名、掉线补位都不影响它。</text>
+  <text x="58" y="1070" font-size="12.5" fill="#edf4f2">▪ 记忆只有 0.25 秒。5 帧拼接是全部的时序信息，弹道/幽灵相位靠帧间差分猜——对比手写策略无限长的 _mem 历史，这是最大短板（下一轮候选：GRU 或 16 帧窗）。</text>
+  <text x="58" y="1098" font-size="12.5" fill="#edf4f2">▪ 95.4% 参数挤在主干一个矩阵里。BC 学"形"，PPO 在这个共享主干上磨"决策"；主干容量不足时调学习率没用，要动结构——这正是 v3 曲线躺平的诊断结论。</text>
+  <text x="58" y="1136" font-size="11.5" fill="#8da2ad">v5 相对 v3 的变化全在①：730 → 863 维（放开 hidden 幽灵 + 敌人补 kills/ammo/cooldown/last_move/attack_rate/connected），②~⑤ 结构原封不动。</text>
+
+  <text x="40" y="1194" font-size="11.5" fill="#8da2ad">Tank Arena · NN 教室 —— 层尺寸/参数量实测自 training/model.py 与 bc-v5.pt · 2026-12-18</text>
+</svg>
