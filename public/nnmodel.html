@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0c141c">
+<title>NN 教室 — 神经网络选手是怎么练成的 · Tank Arena</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230c141c'/%3E%3Cpath d='M13 25h38v24H13zM20 16h24v12H20zM32 18V8' fill='%23ff8054' stroke='%23ff8054' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
+<style>
+  .nn-shell{max-width:1080px;margin:auto;padding:34px clamp(16px,4vw,58px) 60px}
+  .nn-hero h1{margin:8px 0 12px;font-size:clamp(30px,4.4vw,52px);line-height:1.04;letter-spacing:-.04em}
+  .nn-hero p{max-width:760px;color:#b2c2ca;font-size:15px}
+  .fact-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:26px 0 8px}
+  .fact{padding:14px 16px;border:1px solid var(--line);background:var(--panel)}
+  .fact span{display:block;color:var(--muted);font-size:9px;letter-spacing:.14em;margin-bottom:6px}
+  .fact strong{font-family:"DejaVu Sans Mono",monospace;font-size:20px;font-weight:500;color:var(--lime)}
+  .fact small{display:block;color:var(--muted);font-size:10px;margin-top:5px}
+  .nn-section{margin-top:52px}
+  .nn-section>h2{margin:4px 0 4px;font-size:27px;letter-spacing:-.02em}
+  .nn-section>h3{font-size:16px;margin:26px 0 8px}
+  .lede{color:#b2c2ca;font-size:14.5px;max-width:820px}
+  .card{padding:20px;border:1px solid var(--line);background:var(--panel);margin-top:16px}
+  .card h4{margin:0 0 10px;font-size:13px;letter-spacing:.06em;color:var(--focus)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .note{border-left:3px solid var(--accent);background:#1a2a36;padding:12px 16px;margin:16px 0;font-size:13.5px;color:#cfdde2}
+  .note.lime{border-color:var(--lime)}
+  .formula{padding:14px 18px;margin:14px 0;border:1px dashed var(--line);background:#0a141b;color:#dce8e5;font:13.5px/1.9 "DejaVu Sans Mono",monospace;overflow-x:auto;white-space:pre}
+  .formula b{color:var(--accent);font-weight:600}
+  table.nn{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+  table.nn th{color:var(--muted);font-size:10px;letter-spacing:.08em;text-transform:uppercase;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+  table.nn td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  table.nn td.mono,table.nn td .mono{font-family:"DejaVu Sans Mono",monospace;font-size:12px;color:var(--lime)}
+  svg text{font-family:"Avenir Next","Segoe UI",sans-serif}
+  .svg-scroll{overflow-x:auto}
+  .obs-bar{display:flex;height:46px;border:1px solid var(--line);margin:14px 0 6px;user-select:none}
+  .obs-bar button{flex:none;border:0;border-right:1px solid var(--bg);color:#0c141c;font:700 10px/1.2 monospace;letter-spacing:.04em;cursor:pointer}
+  .obs-bar button:last-child{border-right:0}
+  .obs-bar button.sel{outline:3px solid var(--focus);outline-offset:-3px}
+  .obs-hint{color:var(--muted);font-size:11px;margin:0 0 4px}
+  .kv{width:100%;border-collapse:collapse;font-size:12.5px}
+  .kv td{padding:6px 8px;border-bottom:1px solid var(--line)}
+  .kv td:first-child{font-family:monospace;font-size:11.5px;color:var(--lime);white-space:nowrap}
+  .kv td:nth-child(2){color:#c6d4da}
+  .kv td:last-child{font-family:monospace;font-size:11.5px;color:var(--muted);text-align:right;white-space:nowrap}
+  .clip-controls{display:flex;flex-wrap:wrap;gap:18px;align-items:center;margin:12px 0}
+  .clip-controls label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+  .clip-controls input[type=range]{accent-color:var(--accent);width:180px}
+  .clip-controls .val{color:var(--lime);font-family:monospace;min-width:44px}
+  canvas#clipCanvas{width:100%;max-width:640px;background:#0a141b;border:1px solid var(--line)}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px}
+  .chart-wrap svg{display:block;width:100%;height:auto}
+  .chart-cap{color:var(--muted);font-size:11px;margin:6px 0 0}
+  .checklist{margin:10px 0 0;padding:0;list-style:none}
+  .checklist li{padding:9px 0 9px 26px;position:relative;border-bottom:1px solid var(--line);font-size:13.5px;color:#c6d4da}
+  .checklist li::before{content:"▸";position:absolute;left:6px;color:var(--accent)}
+  .cmd{font-family:"DejaVu Sans Mono",monospace;font-size:11.5px;color:#dce8e5;background:#0a141b;border:1px solid var(--line);padding:12px 14px;overflow-x:auto;white-space:pre;margin:10px 0}
+  @media(max-width:800px){.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+    <div><strong>TANK <em>ARENA</em></strong><span>NEURAL NETWORK CLASSROOM</span></div>
+  </div>
+  <div class="connection">
+    <a class="spectator-link" href="/">Control room ↗</a>
+    <a class="spectator-link" href="/spectator">Spectator view ↗</a>
+    <a class="spectator-link" href="/history">Match history ↗</a>
+  </div>
+</header>
+
+<main class="nn-shell">
+
+<section class="nn-hero">
+  <span class="eyebrow">FROM REPLAYS TO A LIVE SLOT</span>
+  <h1>神经网络选手<br>是怎么练成的</h1>
+  <p>这个站点里的 <b style="color:var(--lime)">Claude</b> 席位现在由一个神经网络（NN）驾驶——它不是手写策略代码，而是从几千场人类写手对战的回放里"看会"打坦克的。本页把整条流水线拆开讲给你听：它看到什么、脑子长什么样、两步学习各学到什么、训练曲线怎么读、又是怎么装回这台游戏机的。<b>这是一份诚实的教学文档：它目前还打不过老师傅，每一处失败原因都写在下面。</b></p>
+  <div class="fact-strip">
+    <div class="fact"><span>PARAMETERS</span><strong>317,548</strong><small>≈0.3M，CPU 每帧推理 &lt;1ms</small></div>
+    <div class="fact"><span>OBSERVATION</span><strong>730 × 5</strong><small>每帧 730 维，叠 5 帧历史 = 3650 维</small></div>
+    <div class="fact"><span>BC DEMOS</span><strong>2.8M</strong><small>来自 2,110 场阿满高分回放</small></div>
+    <div class="fact"><span>PPO SELF-PLAY</span><strong>5,000 场</strong><small>联赛自博弈 ≈ 200 万帧样本</small></div>
+    <div class="fact"><span>DEPLOYED MODEL</span><strong>1.4 MB</strong><small>单文件 ONNX，对拍误差 2×10⁻⁶</small></div>
+    <div class="fact"><span>DECISION BUDGET</span><strong>50 ms</strong><small>引擎锁步节拍，超时动作作废</small></div>
+  </div>
+  <div class="note">现状速报（2026-12-18）：NN 场均约 0.8 分（最好名次第 2），老师傅阿满约 2.6 分、Chuck 约 2.2 分。NN 还赢不了头部策略——它现在放在线上最弱的 Claude 席位里边打边攒数据。为什么会输、打算怎么追，见 <a href="#gap" style="color:var(--accent)">§8</a>。</div>
+</section>
+
+<!-- ═══════════════ §1 全景 ═══════════════ -->
+<section class="nn-section" id="pipeline">
+  <span class="eyebrow">SECTION 1 · PIPELINE</span>
+  <h2>一张图：从回放语料到上场选手</h2>
+  <p class="lede">整个工程是一条"模仿 → 修炼 → 装车"的流水线。左边是数据，中间两次学习，右边是部署。每一步的产物都能独立验收，任何一步不达标都不会污染下一步。</p>
+  <div class="card svg-scroll">
+    <svg viewBox="0 0 980 420" width="980" height="420" role="img" aria-label="训练流水线图">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8da2ad"/></marker>
+      </defs>
+      <!-- row 1 -->
+      <g font-size="12">
+        <rect x="20" y="30" width="200" height="86" rx="8" fill="#162430" stroke="#293947"/>
+        <text x="120" y="55" fill="#ff8054" text-anchor="middle" font-weight="700" font-size="10" letter-spacing="1">STEP 0 · 语料</text>
+        <text x="120" y="78" fill="#edf4f2" text-anchor="middle">3,000 场官方回放</text>
+        <text x="120" y="97" fill="#8da2ad" text-anchor="middle" font-size="11">每帧含全部坦克状态+动作</text>
+
+        <rect x="270" y="30" width="200" height="86" rx="8" fill="#162430" stroke="#293947"/>
+        <text x="370" y="55" fill="#ff8054" text-anchor="middle" font-weight="700" font-size="10" letter-spacing="1">STEP 1 · 采样</text>
+        <text x="370" y="78" fill="#edf4f2" text-anchor="middle">dataset.py</text>
+        <text x="370" y="97" fill="#8da2ad" text-anchor="middle" font-size="11">(观测 → 老师动作) 280 万对</text>
+
+        <rect x="520" y="30" width="200" height="86" rx="8" fill="#162430" stroke="#b7ec74"/>
+        <text x="620" y="55" fill="#b7ec74" text-anchor="middle" font-weight="700" font-size="10" letter-spacing="1">STEP 2 · BC 模仿</text>
+        <text x="620" y="78" fill="#edf4f2" text-anchor="middle">行为克隆 10 轮</text>
+        <text x="620" y="97" fill="#8da2ad" text-anchor="middle" font-size="11">动作命中率 78.1%</text>
+
+        <rect x="770" y="30" width="190" height="86" rx="8" fill="#162430" stroke="#b7ec74"/>
+        <text x="865" y="55" fill="#b7ec74" text-anchor="middle" font-weight="700" font-size="10" letter-spacing="1">STEP 3 · PPO 联赛</text>
+        <text x="865" y="78" fill="#edf4f2" text-anchor="middle">5,000 场自博弈</text>
+        <text x="865" y="97" fill="#8da2ad" text-anchor="middle" font-size="11">+75% 分，仍不及老师</text>
+
+        <path d="M220 73h50" stroke="#8da2ad" stroke-width="1.6" marker-end="url(#arr)"/>
+        <path d="M470 73h50" stroke="#8da2ad" stroke-width="1.6" marker-end="url(#arr)"/>
+        <path d="M720 73h50" stroke="#8da2ad" stroke-width="1.6" marker-end="url(#arr)"/>
+        <path d="M865 116v40h-625v30" stroke="#8da2ad" stroke-width="1.6" fill="none" marker-end="url(#arr)"/>
+
+        <!-- row 2 -->
+        <rect x="20" y="190" width="200" height="86" rx="8" fill="#162430" stroke="#293947"/>
+        <text x="120" y="215" fill="#ff8054" text-anchor="middle" font-weight="700" font-size="10" letter-spacing="1">STEP 4 · 导出</text>
+        <text x="120" y="238" fill="#edf4f2" text-anchor="middle">ONNX 单文件 1.4MB</text>
+        <text x="120" y="257" fill="#8da2ad" text-anchor="middle" font-size="11">torch↔onnx 逐位对拍</text>
+
+        <rect x="270" y="190" width="200" height="86" rx="8" fill="#162430" stroke="#293947"/>
+        <text x="370" y="215" fill="#ff8054" text-anchor="middle" font-weight="700" font-size="10" letter-spacing="1">STEP 5 · 上线</text>
+        <text x="370" y="238" fill="#edf4f2" text-anchor="middle">clients.nn + onnxruntime</text>
+        <text x="370" y="257" fill="#8da2ad" text-anchor="middle" font-size="11">像普通 AI 客户端一样连_ws</text>
+
+        <rect x="520" y="190" width="200" height="86" rx="8" fill="#162430" stroke="#ff8054"/>
+        <text x="620" y="215" fill="#ff8054" text-anchor="middle" font-weight="700" font-size="10" letter-spacing="1">STEP 6 · 赛场</text>
+        <text x="620" y="238" fill="#edf4f2" text-anchor="middle">C++ 引擎 50ms 锁步</text>
+        <text x="620" y="257" fill="#8da2ad" text-anchor="middle" font-size="11">与其他 7 名写手同桌竞技</text>
+
+        <path d="M220 233h50" stroke="#8da2ad" stroke-width="1.6" marker-end="url(#arr)"/>
+        <path d="M470 233h50" stroke="#8da2ad" stroke-width="1.6" marker-end="url(#arr)"/>
+
+        <!-- feedback loop -->
+        <path d="M620 276v50h520v-240h-75" stroke="#ff8054" stroke-width="1.4" stroke-dasharray="5 4" fill="none" marker-end="url(#arr)"/>
+        <text x="700" y="345" fill="#ff8054" font-size="11">新回放继续入库 → 语料越打越厚（数据飞轮）</text>
+      </g>
+    </svg>
+    <p class="chart-cap">实线 = 一次性流水线；虚线 = 永续的回放积累循环。线上每打完一场就归档一份 gzip 回放，这就是 STEP 0 的进货渠道。</p>
+  </div>
+  <div class="note">学习两个阶段的角色：<b style="color:var(--lime)">BC 决定下限</b>（像不像人样），<b style="color:var(--lime)">PPO 决定上限</b>（能不能赢）。跳过 BC 直接 PPO 会在 90 秒的稀疏奖励里迷路；只做 BC 不做 PPO，则永远只能模仿出老师的"形"。</div>
+</section>
+
+<!-- ═══════════════ §2 观测 ═══════════════ -->
+<section class="nn-section" id="observation">
+  <span class="eyebrow">SECTION 2 · OBSERVATION</span>
+  <h2>坦克的"眼睛"：一帧战场怎么变成 730 个数字</h2>
+  <p class="lede">神经网络只吃数字，不看图像。引擎每 50ms 发一份战场快照，编码器把它压成一个<b>定长 730 维向量</b>：自己 14 维 + 16 个敌人槽×21 维 + 40 个子弹槽×8 维 + 12 堵墙槽×5 维。四类信息在图例里同色对应。</p>
+
+  <div class="card grid2">
+    <div>
+      <h4>① 一帧战场（示意）</h4>
+      <svg viewBox="0 0 480 300" width="100%" role="img" aria-label="战场示意图">
+        <rect x="0" y="0" width="480" height="300" fill="#0b171d"/>
+        <g fill="#3b4b57"><rect x="60" y="40" width="90" height="16"/><rect x="330" y="40" width="16" height="110"/><rect x="60" y="240" width="120" height="16"/><rect x="200" y="120" width="16" height="70"/><rect x="380" y="210" width="70" height="16"/></g>
+        <rect x="222" y="132" width="36" height="36" fill="none" stroke="#ffd080" stroke-width="2"/>
+        <text x="240" y="126" fill="#ffd080" font-size="9" text-anchor="middle">堡垒</text>
+        <circle cx="150" cy="180" r="11" fill="#b7ec74"/><text x="150" y="205" fill="#b7ec74" font-size="9" text-anchor="middle">我(Claude)</text>
+        <circle cx="300" cy="90" r="10" fill="#ff8054"/><text x="300" y="76" fill="#ff8054" font-size="9" text-anchor="middle">阿满</text>
+        <circle cx="400" cy="150" r="10" fill="#7fb4ff"/><text x="400" y="136" fill="#7fb4ff" font-size="9" text-anchor="middle">老王</text>
+        <circle cx="90" cy="90" r="12" fill="none" stroke="#e26bd0" stroke-width="2" stroke-dasharray="4 3"/><text x="90" y="118" fill="#e26bd0" font-size="9" text-anchor="middle">幽灵 solid</text>
+        <g fill="#ff8054"><circle cx="210" cy="150" r="4"/><circle cx="255" cy="112" r="4"/><circle cx="345" cy="118" r="4"/></g>
+        <path d="M210 150 l24 -14 M255 112 l-18 22 M345 118 l-26 -12" stroke="#ff8054" stroke-width="1.2"/>
+        <path d="M150 180 L300 90" stroke="#b7ec74" stroke-width="1" stroke-dasharray="3 3"/>
+        <text x="225" y="140" fill="#8da2ad" font-size="8.5">相对位移/距离是核心特征</text>
+      </svg>
+      <div class="legend">
+        <span><i style="background:#b7ec74"></i>我（14 维）</span>
+        <span><i style="background:#ff8054"></i>敌人（21 维）</span>
+        <span><i style="background:#ff8054;opacity:.6"></i>子弹（8 维）</span>
+        <span><i style="background:#3b4b57"></i>墙（5 维）</span>
+        <span><i style="background:#e26bd0"></i>幽灵（走敌人通道，带相位）</span>
+      </div>
+    </div>
+    <div>
+      <h4>② 730 维向量的版图（点击色块看字段）</h4>
+      <p class="obs-hint">占比按维度计算。敌人/子弹/墙是"槽位制"：不足就补零、按距离取最近的若干个。</p>
+      <div class="obs-bar" id="obsBar">
+        <button data-seg="me" style="flex:14;background:#b7ec74" title="me 14维"></button>
+        <button data-seg="enemy" style="flex:336;background:#ff8054">敌人 30×21=336 维</button>
+        <button data-seg="bullet" style="flex:320;background:#ff9b77">子弹 40×8=320 维</button>
+        <button data-seg="wall" style="flex:60;background:#7d939f">墙 60</button>
+      </div>
+      <div id="explorer"></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h4>为什么要"槽位制 + 补零 + 排序"？</h4>
+      <p style="font-size:13.5px;color:#c6d4da;margin:0">战场上敌弹数量每帧都在变，但神经网络要求输入<b>定长</b>。解法：给敌人设 16 个槽、子弹 40 个、墙 12 个，按距离排序截断，空槽全零。每个实体最后一维是 <span class="mono" style="color:var(--lime)">valid 标记</span>（1=真实存在，0=补零），网络在池化时据此屏蔽空槽（§3）。所有坐标都转成<b>相对自己的位移</b>再除以地图尺寸，网络学到的东西就与"发生在地图哪个角落"无关。</p>
+    </div>
+    <div class="card">
+      <h4>公平性：网络绝不偷看</h4>
+      <p style="font-size:13.5px;color:#c6d4da;margin:0">协议里 <span class="mono" style="color:var(--lime)">ghosts[]</span> 字段其实泄漏了隐身幽灵的坐标（历史遗留），但编码器<b>故意不读</b>它——只用服务端过滤过的 <span class="mono" style="color:var(--lime)">enemies</span> 视图：隐身幽灵不可见，淡入（fade_in）起才可读（相位单独编码 3 个 0/1）。训练和线上部署跑<b>同一个编码器</b>，并有逐位对拍测试兜底，保证"学的"和"打的"是同一双眼睛。</p>
+    </div>
+  </div>
+
+  <h3>5 帧窗口：给金鱼记忆装一段"回放"</h3>
+  <div class="card svg-scroll">
+    <svg viewBox="0 0 960 150" width="960" height="150" role="img" aria-label="窗口堆叠示意">
+      <g font-size="11">
+        <g transform="translate(20,20)">
+          <rect width="130" height="70" rx="6" fill="#101c24" stroke="#293947"/>
+          <text x="65" y="30" fill="#8da2ad" text-anchor="middle">t−4 帧</text><text x="65" y="48" fill="#8da2ad" text-anchor="middle" font-size="9">730 维（最旧）</text>
+        </g>
+        <text x="170" y="62" fill="#8da2ad" font-size="18">＋</text>
+        <g transform="translate(196,20)">
+          <rect width="130" height="70" rx="6" fill="#101c24" stroke="#293947"/><text x="65" y="40" fill="#8da2ad" text-anchor="middle">t−3 … t−1</text>
+        </g>
+        <text x="346" y="62" fill="#8da2ad" font-size="18">＋</text>
+        <g transform="translate(372,20)">
+          <rect width="130" height="70" rx="6" fill="#162430" stroke="#ff8054"/><text x="65" y="30" fill="#ff8054" text-anchor="middle">t 当前帧</text><text x="65" y="48" fill="#8da2ad" text-anchor="middle" font-size="9">730 维（最新）</text>
+        </g>
+        <path d="M516 55h46" stroke="#8da2ad" stroke-width="1.6" marker-end="url(#arr)"/>
+        <g transform="translate(576,20)">
+          <rect width="220" height="70" rx="6" fill="#162430" stroke="#b7ec74"/>
+          <text x="110" y="30" fill="#b7ec74" text-anchor="middle">拼接 = 3,650 维输入</text>
+          <text x="110" y="50" fill="#8da2ad" text-anchor="middle" font-size="10">0.25 秒的短期记忆</text>
+        </g>
+        <text x="830" y="40" fill="#c6d4da" font-size="11">开局不足 5 帧？</text>
+        <text x="830" y="58" fill="#8da2ad" font-size="10">左侧补零（与数据集构造</text>
+        <text x="830" y="72" fill="#8da2ad" font-size="10">逐位一致，有单测锁死）</text>
+      </g>
+    </svg>
+    <p class="chart-cap">为什么需要它：单帧里一颗子弹只有一个位置，你无从知道它飞多快——除非看两帧。窗口堆叠让网络能差分出弹道趋势、幽灵相位变化。代价：训练样本要按对局切分并回溯索引（dataset.py 里的"索引矩阵"），训练与运行时行为逐位对齐。</p>
+  </div>
+</section>
+
+<!-- ═══════════════ §3 架构 ═══════════════ -->
+<section class="nn-section" id="architecture">
+  <span class="eyebrow">SECTION 3 · ARCHITECTURE</span>
+  <h2>大脑结构：TankNet——为"一堆集合"设计的网络</h2>
+  <p class="lede">敌人、子弹、墙都是<b>没有天然顺序的集合</b>：把两个敌人槽互换，战场没变，但普通全连接网络会看到两个完全不同的输入。TankNet 的核心思想是<b>逐实体共享编码 + 池化</b>，从结构上保证置换不变性。</p>
+
+  <div class="card svg-scroll">
+    <svg viewBox="0 0 1000 560" width="1000" height="560" role="img" aria-label="TankNet 架构图">
+      <defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8da2ad"/></marker></defs>
+      <g font-size="11.5">
+        <!-- input -->
+        <rect x="30" y="230" width="120" height="90" rx="8" fill="#101c24" stroke="#293947"/>
+        <text x="90" y="262" fill="#edf4f2" text-anchor="middle">输入 3,650</text>
+        <text x="90" y="280" fill="#8da2ad" text-anchor="middle" font-size="9.5">5 帧 × 730</text>
+        <text x="90" y="300" fill="#8da2ad" text-anchor="middle" font-size="9.5">每帧先各自处理</text>
+
+        <!-- four towers -->
+        <g>
+          <rect x="200" y="40" width="190" height="64" rx="8" fill="#162430" stroke="#b7ec74"/>
+          <text x="295" y="62" fill="#b7ec74" text-anchor="middle">自身塔 MLP</text>
+          <text x="295" y="80" fill="#8da2ad" text-anchor="middle" font-size="10">14 → 64 → 64（每帧一份）</text>
+          <text x="295" y="94" fill="#8da2ad" text-anchor="middle" font-size="9">位置/血量/弹药/冷却/击退/时间…</text>
+
+          <rect x="200" y="130" width="190" height="64" rx="8" fill="#162430" stroke="#ff8054"/>
+          <text x="295" y="152" fill="#ff8054" text-anchor="middle">敌人塔（逐槽共享权重）</text>
+          <text x="295" y="170" fill="#8da2ad" text-anchor="middle" font-size="10">21 → 32 → 64 ×16 槽</text>
+          <text x="295" y="184" fill="#8da2ad" text-anchor="middle" font-size="9">含幽灵相位、朝向、瞄准线</text>
+
+          <rect x="200" y="220" width="190" height="64" rx="8" fill="#162430" stroke="#ff9b77"/>
+          <text x="295" y="242" fill="#ff9b77" text-anchor="middle">子弹塔（逐槽共享权重）</text>
+          <text x="295" y="260" fill="#8da2ad" text-anchor="middle" font-size="10">8 → 32 → 64 ×40 槽</text>
+          <text x="295" y="274" fill="#8da2ad" text-anchor="middle" font-size="9">位置+速度vx,vy+是否己方+穿墙</text>
+
+          <rect x="200" y="310" width="190" height="64" rx="8" fill="#162430" stroke="#7d939f"/>
+          <text x="295" y="332" fill="#7d939f" text-anchor="middle">墙塔（逐槽共享权重）</text>
+          <text x="295" y="350" fill="#8da2ad" text-anchor="middle" font-size="10">5 → 32 → 64 ×12 槽</text>
+          <text x="295" y="364" fill="#8da2ad" text-anchor="middle" font-size="9">中心相对位移 + 宽 + 高</text>
+
+          <rect x="200" y="400" width="190" height="52" rx="8" fill="#101c24" stroke="#293947"/>
+          <text x="295" y="421" fill="#8da2ad" text-anchor="middle" font-size="10">每个 MLP = Linear + ReLU</text>
+          <text x="295" y="438" fill="#8da2ad" text-anchor="middle" font-size="9">ReLU(x)=max(0,x)，给网络折角</text>
+        </g>
+
+        <!-- pooling -->
+        <g>
+          <rect x="440" y="130" width="210" height="180" rx="8" fill="#162430" stroke="#ffd080"/>
+          <text x="545" y="152" fill="#ffd080" text-anchor="middle">masked 池化（仅集合塔）</text>
+          <text x="545" y="176" fill="#8da2ad" text-anchor="middle" font-size="10">屏蔽 valid=0 的空槽后：</text>
+          <text x="545" y="198" fill="#c6d4da" text-anchor="middle" font-size="11">mean → "战场上平均情况"</text>
+          <text x="545" y="218" fill="#c6d4da" text-anchor="middle" font-size="11">max  → "最要紧的那个威胁"</text>
+          <text x="545" y="244" fill="#8da2ad" text-anchor="middle" font-size="10">两半拼接 = 集合摘要 128 维</text>
+          <text x="545" y="264" fill="#8da2ad" text-anchor="middle" font-size="9.5">对换槽顺序结果不变（置换不变）</text>
+          <text x="545" y="282" fill="#8da2ad" text-anchor="middle" font-size="9.5">比"逐个敌人连一大块"参数少得多</text>
+        </g>
+
+        <!-- frame vector -->
+        <rect x="700" y="180" width="110" height="120" rx="8" fill="#162430" stroke="#293947"/>
+        <text x="755" y="210" fill="#edf4f2" text-anchor="middle">帧向量</text>
+        <text x="755" y="230" fill="#b7ec74" text-anchor="middle" font-size="10">me 64</text>
+        <text x="755" y="248" fill="#ff8054" text-anchor="middle" font-size="10">敌 128</text>
+        <text x="755" y="266" fill="#ff9b77" text-anchor="middle" font-size="10">弹 128</text>
+        <text x="755" y="284" fill="#7d939f" text-anchor="middle" font-size="10">墙 128</text>
+
+        <rect x="860" y="180" width="110" height="120" rx="8" fill="#162430" stroke="#b7ec74"/>
+        <text x="915" y="216" fill="#b7ec74" text-anchor="middle">5 帧拼接</text>
+        <text x="915" y="236" fill="#edf4f2" text-anchor="middle" font-size="11">448 × 5</text>
+        <text x="915" y="254" fill="#8da2ad" text-anchor="middle" font-size="10">= 2,240</text>
+
+        <!-- trunk & heads -->
+        <rect x="440" y="380" width="210" height="56" rx="8" fill="#162430" stroke="#293947"/>
+        <text x="545" y="403" fill="#edf4f2" text-anchor="middle">共享主干 trunk MLP</text>
+        <text x="545" y="421" fill="#8da2ad" text-anchor="middle" font-size="10">2,240 → 128 → 128</text>
+
+        <rect x="700" y="356" width="130" height="46" rx="8" fill="#162430" stroke="#b7ec74"/>
+        <text x="765" y="375" fill="#b7ec74" text-anchor="middle">行动头 9 路</text>
+        <text x="765" y="392" fill="#8da2ad" text-anchor="middle" font-size="9">八方向 + 原地</text>
+        <rect x="700" y="416" width="130" height="46" rx="8" fill="#162430" stroke="#b7ec74"/>
+        <text x="765" y="435" fill="#b7ec74" text-anchor="middle">开火头 2 路</text>
+        <text x="765" y="452" fill="#8da2ad" text-anchor="middle" font-size="9">开 / 不开（目标=最近敌人）</text>
+        <rect x="700" y="476" width="130" height="46" rx="8" fill="#101c24" stroke="#293947" stroke-dasharray="4 4"/>
+        <text x="765" y="495" fill="#8da2ad" text-anchor="middle">价值头 1 路（训练专用）</text>
+        <text x="765" y="512" fill="#8da2ad" text-anchor="middle" font-size="9">预估终局积分，上线不导出</text>
+
+        <!-- arrows -->
+        <path d="M150 250h36v-186h14" stroke="#8da2ad" stroke-width="1.4" fill="none" marker-end="url(#arr2)"/>
+        <path d="M150 262h30v-108h20" stroke="#8da2ad" stroke-width="1.4" fill="none" marker-end="url(#arr2)"/>
+        <path d="M150 276h36v-24h14" stroke="#8da2ad" stroke-width="1.4" fill="none" marker-end="url(#arr2)"/>
+        <path d="M150 290h30v78h20" stroke="#8da2ad" stroke-width="1.4" fill="none" marker-end="url(#arr2)"/>
+        <path d="M390 162h50" stroke="#8da2ad" stroke-width="1.4" marker-end="url(#arr2)"/>
+        <path d="M390 252h50" stroke="#8da2ad" stroke-width="1.4" marker-end="url(#arr2)"/>
+        <path d="M390 342h36v-180h14" stroke="#8da2ad" stroke-width="1.4" fill="none" marker-end="url(#arr2)"/>
+        <path d="M390 62h290v118h10" stroke="#8da2ad" stroke-width="1.4" fill="none" marker-end="url(#arr2)"/>
+        <path d="M650 240h50" stroke="#8da2ad" stroke-width="1.4" marker-end="url(#arr2)"/>
+        <path d="M810 240h50" stroke="#8da2ad" stroke-width="1.4" marker-end="url(#arr2)"/>
+        <path d="M915 300v56h-165v50" stroke="#8da2ad" stroke-width="1.4" fill="none" marker-end="url(#arr2)"/>
+        <path d="M650 400h30v-28h20" stroke="#8da2ad" stroke-width="1.4" fill="none" marker-end="url(#arr2)"/>
+        <path d="M650 412h20v40h30" stroke="#8da2ad" stroke-width="1.4" fill="none" marker-end="url(#arr2)"/>
+        <path d="M650 424h20v90h30" stroke="#8da2ad" stroke-width="1.4" fill="none" stroke-dasharray="4 4" marker-end="url(#arr2)"/>
+      </g>
+    </svg>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h4>池化为什么是 mean + max 拼一起？</h4>
+      <div class="formula">mean = Σᵢ validᵢ·eᵢ / Σᵢ validᵢ
+max  = max{ eᵢ : validᵢ = 1 }</div>
+      <p style="margin:0;font-size:13.5px;color:#c6d4da">mean 描述整体态势（"周围敌密集"），max 抓住单点要害（"最逼近的那颗子弹"）。只用 mean 会把一颗贴脸子弹稀释进 40 颗子弹里——致命的平均掉了。max 恰好相反，对"最危险一个"敏感。两个都要。</p>
+    </div>
+    <div class="card">
+      <h4>31.8 万参数，为什么这么"抠"？</h4>
+      <p style="margin:0;font-size:13.5px;color:#c6d4da">三条硬约束：① 训练在一台 32 核 CPU 上，没有 GPU；② 线上每帧决策预算 50ms 锁步，ONNX 前向必须毫秒级；③ 数据只有几百万样本，大网络只会过拟合。这个尺寸下 BC 单 epoch 只需 ~3.5 分钟、每帧推理 &lt;1ms。经验：<b>约束越紧，越要把参数花在结构上而不是蛮力堆层上</b>——四个共享权重的实体塔就是"结构上的刀刃"。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ §4 BC ═══════════════ -->
+<section class="nn-section" id="bc">
+  <span class="eyebrow">SECTION 4 · BEHAVIOR CLONING</span>
+  <h2>第一步：拜师——行为克隆（BC）</h2>
+  <p class="lede">BC 就是" supervised 模仿"：拿老师（线上最强写手"阿满"）打高分的每一场，把每帧（观测→老师实际动作）当标签，让网络做选择题：9 选 1 的走法 + 2 选 1 的开火。损失是交叉熵：</p>
+  <div class="formula">L = CE(π_move(观察), 老师的走法) + w·CE(π_fire(观察), 老师的开火)   w=5.0（正样本加权）</div>
+
+  <div class="grid2">
+    <div class="card chart-wrap">
+      <h4>老师阿满的动作分布（280 万帧统计）</h4>
+      <svg id="actChart" viewBox="0 0 460 220" role="img" aria-label="动作分布条形图"></svg>
+      <p class="chart-cap">没有"前进/后退"这类语义动作——网络要学的是九宫格方向在战场语境下的含义。STAY 占 13.5%：老师也常按兵不动选走位。</p>
+    </div>
+    <div class="card">
+      <h4>训练里的三个关键决定</h4>
+      <ul class="checklist">
+        <li><b>只收高分场次。</b>老师最终名次积分 ≥1 的<b>整条轨迹</b>才入库（2,110/3,000 场）。收垫底场等于让好学生抄差生的卷子——包括抄他致死的那步。</li>
+        <li><b>单一老师优于多老师。</b>把阿满/老王/Chuck 混一起训，动作准确率反而低（不同流派在同一局面互相打架，梯度对冲）。单拜阿满：78.1%。</li>
+        <li><b>开火类不平衡要加权。</b>老师开火帧只占 4.6%，不加权网络会学成"永远不开枪"。正样本权重 5.0 换来精确率 65%/召回 79%。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <h4>10 轮训练的真实曲线（验证集按"整场"切分，杜绝同场泄漏）</h4>
+    <div class="grid2">
+      <div class="chart-wrap"><svg id="bcAcc" viewBox="0 0 440 190"></svg><p class="chart-cap">动作命中率 epoch1 就有 75.8%——因为大量走法是"继续当前方向"这类低熵决策；78% 附近收敛。</p></div>
+      <div class="chart-wrap"><svg id="bcLoss" viewBox="0 0 440 190"></svg><p class="chart-cap">验证损失 1.009→0.882 持续下降无回升：没有过拟合迹象。多出来的容量该给记忆而非精度。</p></div>
+    </div>
+  </div>
+
+  <div class="note">BC 学到什么/没学到什么：学会了走位节奏、贴墙规避、开火时机的"手感"（命中率 78%）；<b>没学会的是"绝不死"</b>——模仿学习对错误零容忍度不敏感：老师一帧不撞鬼，学生 32% 的错动作里只要有一帧撞了 solid 幽灵（300 伤害 ≫ 80 血），整场就交代了。这正是需要 PPO 用死亡惩罚亲自下场挨打的原因。</div>
+</section>
+
+<!-- ═══════════════ §5 PPO ═══════════════ -->
+<section class="nn-section" id="ppo">
+  <span class="eyebrow">SECTION 5 · REINFORCEMENT LEARNING</span>
+  <h2>第二步：修炼——PPO 联赛自博弈</h2>
+  <p class="lede">BC 给学生发了毕业证，PPO 才让它进车间：自己开几百场对局，按结果打分，把"哪一步走对了"从稀疏的胜负里蒸馏出来。本项目的公式如下——</p>
+
+  <div class="grid2">
+    <div class="card">
+      <h4>奖励函数（每一帧累加）</h4>
+      <table class="nn">
+        <tr><th>事件</th><th>奖励</th><th>动机</th></tr>
+        <tr><td>击杀对手</td><td class="mono">+2.0</td><td>主目标</td></tr>
+        <tr><td>被击杀</td><td class="mono">−1.5</td><td>死亡≫掉血，压过贪输出</td></tr>
+        <tr><td>每掉 1 点血</td><td class="mono">−0.01</td><td>稠密化：不挨打有连续反馈</td></tr>
+        <tr><td>solid 幽灵逼近 90px 内</td><td class="mono">−0.06×接近度×相位权重</td><td>"别撞秒杀鬼"要提前给梯度，不能等死</td></tr>
+        <tr><td>终局名次积分</td><td class="mono">+4/2/1（冠/亚/季）</td><td>与真实赛制对齐</td></tr>
+      </table>
+      <p style="font-size:12px;color:var(--muted);margin:10px 0 0">经验：90 秒 × 20 帧 = 1800 帧里只有一两个 ±2 事件，稀疏奖励学不动——稠密 shaping（掉血、幽灵压力）是脚手架，但权重必须远小于主奖励，否则学生学会"苟成龟壳不交战"。</p>
+    </div>
+    <div class="card">
+      <h4>PPO 目标函数（clip 版）</h4>
+      <div class="formula">rᵗ = π_new(aᵗ|sᵗ) / π_old(aᵗ|sᵗ)     (新旧策略概率比)
+L = E[ min( rᵗ·Âᵗ , clip(rᵗ, 1−ε, 1+ε)·Âᵗ ) ]
+      − c₁·(V(sᵗ)−Vᵗ)²  +  c₂·H[π]      (价值回归+熵奖励)
+Âᵗ = GAE(λ)：逐帧优势 = 这步比预期好多少</div>
+      <p style="font-size:13px;color:#c6d4da;margin:6px 0 0">clip 是安全带：一次更新里，概率比跑出 [1−ε, 1+ε]（ε=0.2）后梯度直接掐死，防止一步跳进悬崖。价值头 V（§3 的虚线头）给 GAE 当基线——有基线，"意外之喜"才量得准。下方可以亲手拖动感受 clip 的形状：</p>
+      <div class="clip-controls">
+        <label>ε <input type="range" id="epsRange" min="0.05" max="0.5" step="0.05" value="0.2"><span class="val" id="epsVal">0.20</span></label>
+        <label>优势 Â <input type="range" id="advRange" min="-2" max="2" step="0.25" value="1"><span class="val" id="advVal">+1.0</span></label>
+      </div>
+      <canvas id="clipCanvas" width="640" height="280"></canvas>
+      <p class="chart-cap">绿线=无保护的线性目标；橙线=PPO 实际目标。看 Â&gt;0（这步是好棋）时右侧的"平台"：概率已经提升 20% 后，继续加码没有奖励——这就是"小步慢调"。Â&lt;0 时平台在左侧，同理防止过度打压。</p>
+    </div>
+  </div>
+
+  <h3>联赛机制：不跟"自己"单练</h3>
+  <div class="card svg-scroll">
+    <svg viewBox="0 0 960 220" width="960" height="220" role="img" aria-label="联赛对手池示意">
+      <g font-size="11">
+        <rect x="370" y="20" width="220" height="64" rx="8" fill="#162430" stroke="#b7ec74"/>
+        <text x="480" y="46" fill="#b7ec74" text-anchor="middle">学习者 π（当前策略）</text>
+        <text x="480" y="66" fill="#8da2ad" text-anchor="middle" font-size="10">每局同时开 3 个学习席位</text>
+        <path d="M480 84v26" stroke="#8da2ad" stroke-width="1.4" marker-end="url(#arr2)"/>
+        <rect x="330" y="112" width="300" height="52" rx="8" fill="#101c24" stroke="#293947"/>
+        <text x="480" y="133" fill="#edf4f2" text-anchor="middle">每局 8 席：学习者 ×3 + 对手池 ×5</text>
+        <text x="480" y="151" fill="#8da2ad" text-anchor="middle" font-size="10">席位按固定顺序轮转，杜绝固定地形红利</text>
+        <g>
+          <rect x="40" y="100" width="240" height="96" rx="8" fill="#162430" stroke="#293947"/>
+          <text x="160" y="122" fill="#ffd080" text-anchor="middle" font-size="10">冻结对手池（不会变强）</text>
+          <text x="160" y="142" fill="#8da2ad" text-anchor="middle" font-size="10">阿满 / 老王 / Chuck-v4 手写策略</text>
+          <text x="160" y="160" fill="#8da2ad" text-anchor="middle" font-size="10">不还手的随机填充（防超自瞄）</text>
+          <text x="160" y="178" fill="#8da2ad" text-anchor="middle" font-size="10">+ 自己的历史快照（每 20 更新存）</text>
+          <path d="M280 148h48" stroke="#8da2ad" stroke-width="1.4" marker-end="url(#arr2)"/>
+        </g>
+        <g>
+          <rect x="680" y="100" width="240" height="96" rx="8" fill="#162430" stroke="#293947"/>
+          <text x="800" y="122" fill="#ffd080" text-anchor="middle" font-size="10">为什么要"冻结"对手</text>
+          <text x="800" y="142" fill="#8da2ad" text-anchor="middle" font-size="10">对手也在变强 → 水涨船高，学生</text>
+          <text x="800" y="160" fill="#8da2ad" text-anchor="middle" font-size="10">永远打不过 → 优势信号永远≈0</text>
+          <text x="800" y="178" fill="#8da2ad" text-anchor="middle" font-size="10">冻结+快照池 = 稳定的"陪练架"</text>
+          <path d="M680 148h-48" stroke="#8da2ad" stroke-width="1.4" marker-end="url(#arr2)"/>
+        </g>
+      </g>
+    </svg>
+    <p class="chart-cap">课程学习：前 1,200 场对手只放"BC 镜像 + 不射击随机"，先活下来；之后才进全联赛（阿满/老王/Chuck/历史快照）。一上来就挨阿满的打，梯度会被绝望淹没。</p>
+  </div>
+
+  <div class="card chart-wrap">
+    <h4>联赛 v3 真实曲线：每 5 次更新的学习席位场均分（共 625 次更新）</h4>
+    <svg id="l3Chart" viewBox="0 0 940 250"></svg>
+    <p class="chart-cap">左段（更新 0–50，约 1,200 场课前期）均分 ~1.7：镜像局里互啄，BC 功底够用。第 50 更新切进全联赛（竖线），均分立刻回落到 0.5 平台——<b>这就是"老师傅的墙"</b>。对照：BC 版 ≈0.45、联赛 v1（有自瞄填充 bug）≈0.3 持平、v2 ≈0.67。平台虽平，但比 v2 的存活质量高一档（top2 8%→25%）。下一步拆解见 §8。</p>
+  </div>
+</section>
+
+<!-- ═══════════════ §6 读曲线 ═══════════════ -->
+<section class="nn-section" id="curves">
+  <span class="eyebrow">SECTION 6 · READING TRAINING LOGS</span>
+  <h2>半节课教你读 PPO 的体检报告</h2>
+  <div class="grid2">
+    <div class="card chart-wrap">
+      <h4>策略熵 H[π]（同一场训练）</h4>
+      <svg id="entChart" viewBox="0 0 460 210"></svg>
+      <p class="chart-cap">熵 = 策略的"随机程度"。本项目从 ~0.9 缓慢升到 ~2.2（上限 ln9+ln2≈2.4）：不是好事也不是坏事，说明 PPO 在持续加大熵奖励下的探索，但没有失控。</p>
+    </div>
+    <div class="card">
+      <h4>四个指标的"病症对照表"</h4>
+      <table class="nn">
+        <tr><th>症状</th><th>大概率原因</th></tr>
+        <tr><td><b>熵骤降到 &lt;0.3</b></td><td>策略坍缩（只会一两招），加大熵奖励/降 lr</td></tr>
+        <tr><td><b>KL 散度飙升</b></td><td>单步更新太猛，clip 失效前兆，降 lr 或减 epoch</td></tr>
+        <tr><td><b>价值损失不归零</b></td><td>结果预测不稳：环境噪声大或价值头太弱</td></tr>
+        <tr><td><b>分数曲线平但 KL/熵正常</b>（本次！）</td><td>不是调参问题，是<b>表达力/信息瓶颈</b>——调参救不了，要动结构</td></tr>
+      </table>
+      <p style="font-size:13px;color:#c6d4da">我们最后就卡在第四条：v2 曾把熵压到 0.4 坍缩过（v3 用熵奖励 0.02 治好了），但曲线仍平——这种"指标都健康、就是分数不涨"的平，是结构见顶的信号。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ §7 部署 ═══════════════ -->
+<section class="nn-section" id="deploy">
+  <span class="eyebrow">SECTION 7 · DEPLOYMENT</span>
+  <h2>装车：从 checkpoint 到上场只要一个 JSON</h2>
+  <div class="card svg-scroll">
+    <svg viewBox="0 0 960 140" width="960" height="140" role="img" aria-label="部署链">
+      <g font-size="11">
+        <rect x="10" y="30" width="150" height="72" rx="8" fill="#162430" stroke="#293947"/>
+        <text x="85" y="58" fill="#edf4f2" text-anchor="middle">league-v3.pt</text>
+        <text x="85" y="78" fill="#8da2ad" text-anchor="middle" font-size="9.5">PyTorch 权重+超参</text>
+        <path d="M160 66h34" stroke="#8da2ad" stroke-width="1.4" marker-end="url(#arr2)"/>
+        <rect x="194" y="30" width="180" height="72" rx="8" fill="#162430" stroke="#ffd080"/>
+        <text x="284" y="52" fill="#ffd080" text-anchor="middle">export_onnx.py</text>
+        <text x="284" y="70" fill="#8da2ad" text-anchor="middle" font-size="9.5">砍价值头 / 权重内联</text>
+        <text x="284" y="86" fill="#8da2ad" text-anchor="middle" font-size="9.5">32 组真实观测对拍断言</text>
+        <path d="M374 66h34" stroke="#8da2ad" stroke-width="1.4" marker-end="url(#arr2)"/>
+        <rect x="408" y="30" width="150" height="72" rx="8" fill="#162430" stroke="#293947"/>
+        <text x="483" y="58" fill="#edf4f2" text-anchor="middle">league-v3.onnx</text>
+        <text x="483" y="78" fill="#8da2ad" text-anchor="middle" font-size="9.5">单文件 1.4MB</text>
+        <path d="M558 66h34" stroke="#8da2ad" stroke-width="1.4" marker-end="url(#arr2)"/>
+        <rect x="592" y="30" width="180" height="72" rx="8" fill="#162430" stroke="#b7ec74"/>
+        <text x="682" y="52" fill="#b7ec74" text-anchor="middle">clients.nn（CPU）</text>
+        <text x="682" y="70" fill="#8da2ad" text-anchor="middle" font-size="9.5">onnxruntime 推理 &lt;1ms</text>
+        <text x="682" y="86" fill="#8da2ad" text-anchor="middle" font-size="9.5">同款 WindowBuffer 造窗口</text>
+        <path d="M772 66h34" stroke="#8da2ad" stroke-width="1.4" marker-end="url(#arr2)"/>
+        <rect x="806" y="30" width="140" height="72" rx="8" fill="#162430" stroke="#ff8054"/>
+        <text x="876" y="58" fill="#ff8054" text-anchor="middle">Claude 席位</text>
+        <text x="876" y="78" fill="#8da2ad" text-anchor="middle" font-size="9.5">ws 连接=普通 AI 客户端</text>
+      </g>
+    </svg>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h4>对拍断言（parity）为什么是铁律</h4>
+      <p style="margin:0;font-size:13.5px;color:#c6d4da">导出的 ONNX 和 PyTorch 原网络必须"打同一局球出同一个动作"。我们最初用密集高斯噪声当假观测，误差被放大到 3×10⁻⁴ 吓一跳；改用<b>真实结构的合成观测</b>后实测误差 <b class="mono" style="color:var(--lime)">2×10⁻⁶</b>、32/32 组 argmax 一致。教训已固化：断言 = 数值接近 + 策略等价（argmax 相同），且观测分布要贴近实战。训练时学的、线上打的必须是同一个函数。</p>
+    </div>
+    <div class="card">
+      <h4>切换一个席位 = 改配置文件</h4>
+      <div class="cmd">config/nn-clients.json        ← 实例目录，不在代码仓
+{ "Claude": ".../models/league-v3.onnx" }
+
+# launch.py 看到名单里的席位 → 起 clients.nn
+# 其余席位照常起面板策略 clients.mock
+# 删掉这个文件重启 → 全员回退手写策略（回滚=10秒）</div>
+      <p style="margin:0;font-size:12px;color:var(--muted)">战绩/名次/回放按选手名 Claude 连续累计，换驾驶员不清零。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════ §8 差距 ═══════════════ -->
+<section class="nn-section" id="gap">
+  <span class="eyebrow">SECTION 8 · HONEST GAP ANALYSIS</span>
+  <h2>为什么现在还输给老师傅，以及怎么追</h2>
+  <div class="card">
+    <h4>64 场轮换对拍（同种子席位轮换，±为成对误差线）</h4>
+    <table class="nn">
+      <tr><th>选手</th><th>类型</th><th>场均积分</th><th>前二率</th><th>场均击杀</th><th>阵亡特征</th></tr>
+      <tr><td style="color:var(--lime)">阿满</td><td>手写</td><td class="mono">2.58 ± 0.19</td><td class="mono">67%</td><td class="mono">1.34</td><td>几乎不死（诊断局 8/8 活满全场）</td></tr>
+      <tr><td style="color:var(--lime)">Chuck-v4</td><td>手写</td><td class="mono">2.19 ± 0.16</td><td class="mono">73%</td><td class="mono">1.47</td><td>极少死</td></tr>
+      <tr><td style="color:var(--lime)">老王</td><td>手写</td><td class="mono">2.02 ± 0.15</td><td class="mono">66%</td><td class="mono">1.50</td><td>极少死</td></tr>
+      <tr><td><b>NN v3</b></td><td>BC+PPO</td><td class="mono">0.77 ± 0.10</td><td class="mono">25%</td><td class="mono">0.61</td><td>开局 1–10 秒阵亡率仍高</td></tr>
+      <tr><td>NN BC 祖本</td><td>仅模仿</td><td class="mono">0.44 ± 0.08</td><td class="mono">8%</td><td class="mono">0.34</td><td>更早死</td></tr>
+    </table>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h4>输在哪（已用回放逐帧验证）</h4>
+      <ul class="checklist">
+        <li><b>长程位置感。</b>老师从不把自己送进死角——这是对未来 3–10 秒的几何预演。当前网络只有 0.25s 记忆 + 无显式安全域，只能靠"条件反射"躲。</li>
+        <li><b>死亡是硬上限。</b>生存率 25% vs 老师 ~100%，等于每场少 2/3 的输出窗口。PPO 的幽灵 shaping 把活满全场比例从 0/8 提到 3/8，但还不够。</li>
+        <li><b>78% 动作命中率的天花板。</b>BC 上限受老师随机性约束，而老师的"精"体现在连续 1800 帧不出错——单帧错 22% 在复合下必然崩盘。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>追分路线（按性价比排序）</h4>
+      <ul class="checklist">
+        <li><b>真时序记忆：</b>把窗口堆叠升级成 GRU 隐藏状态（或 16 帧窗口），让"弹道追踪+死角规避"成为可学习的时间模式——下一个实验主角。</li>
+        <li><b>模型容量 ×4：</b>CPU 预算允许 hidden 64→128、帧维 448→896；配合蒸馏把老师连续决策的"软标签"用起来。</li>
+        <li><b>对手课程自动化：</b>按学习者胜率自动升降对手池难度，把"平台"凿成"阶梯"。</li>
+        <li><b>不换赛道的理由：</b>NN 的优势是可规模化自我改进——手写策略每强一分都要人肉熬；线上 Claude 席位就是它的永久训练场。</li>
+      </ul>
+    </div>
+  </div>
+  <div class="note lime">教学要点收尾：这套流程里最值钱的不是分数，是三条可复用的工程纪律——<b>训练与部署共用同一编码器并对拍</b>、<b>数据泄漏（同场/窗口错位）用逐位单测锁死</b>、<b>评测必须席位轮换 + 成对误差线</b>。任何一条偷懒，你看到的"进步"都可能是 bug。</div>
+</section>
+
+<section class="nn-section" id="repro">
+  <span class="eyebrow">APPENDIX · REPRODUCE</span>
+  <h2>复现命令</h2>
+  <div class="cmd"># ① 回放 → BC 数据集（教师=阿满, 积分≥1 整轨迹, 含帧号供窗口回溯）
+.venv/bin/python -m training.dataset --teachers 阿满 --min-points 2 --out ds.npz
+
+# ② BC 行为克隆（窗口=5 帧堆叠）
+.venv/bin/python -m training.bc --data ds.npz --out bc.pt --epochs 10
+
+# ③ PPO 联赛（课程对手 + 快照池 + 幽灵 shaping）
+.venv/bin/python -m training.ppo --init bc.pt --out league.pt --matches 5000 \
+    --warm-opponents "bc:bc.pt,random:x" --warm-matches 1200
+
+# ④ 席位轮换评测（上线门槛：对阿满 ≥100 场积分/胜率占优）
+.venv/bin/python -m training.evaluate --agents nn=bc:league.pt,am=preset:阿满 --matches 100
+
+# ⑤ ONNX 导出（含 torch↔ort 对拍断言）→ 上机
+.venv/bin/python -m training.export_onnx --ckpt league.pt --out tank.onnx</div>
+  <p style="color:var(--muted);font-size:12px">完整训练手册：仓库 <span class="mono">TRAINING.md</span>。引擎改造（--fast 锁步 32×实时 / --seed 确定性）见 <span class="mono">arena/server.cpp</span>。本页数据快照：2026-12-18，联赛 v3（5,000 场 / 625 更新 / 3.1h）。</p>
+</section>
+
+<footer class="footer"><span>TANK ARENA · NEURAL NETWORK CLASSROOM</span><span>EIGHT CLIENTS · ONE ENGINE · NO MERCY</span></footer>
+</main>
+
+<script>
+"use strict";
+/* ── 特征浏览器 ─────────────────────────────────────────── */
+const FIELDS = {
+  me: {name:"自身 me · 14 维", color:"#b7ec74", rows:[
+    ["x / 960","我在地图的水平位置（归一化）","0.156"],["y / 600","垂直位置","0.300"],
+    ["hp / max_hp","血量比","0.690"],["cooldown_ready","炮冷却好了吗(0/1)","1"],
+    ["ammo / 75","弹药余量比","0.733"],["dir_x, dir_y","当前朝向单位向量","0, -1"],
+    ["wall_touching","贴墙中(会掉血)","0"],["idle / 3","静止时长(秒/3,防挂机)","0.13"],
+    ["knockback_x/y","受击退冲量(封顶60)","0, 0"],["is_fortress","我是堡垒吗","0"],
+    ["time_left / 90","剩余时间比","0.620"],["alive","活着","1"]]},
+  enemy: {name:"敌人 enemy · 21 维/槽 ×16 槽", color:"#ff8054", rows:[
+    ["(e.x-my.x)/960","相对水平位移(核心!)","0.156"],["(e.y-my.y)/600","相对垂直位移","-0.150"],
+    ["distance / DIAG","直线距离(归一化)","0.192"],["hp / max_hp","敌血量比(残血=肥肉)","0.438"],
+    ["dir_x, dir_y","敌移动方向","0.71, 0.71"],["is_ghost","是幽灵?","0"],
+    ["is_fortress","是中央堡垒?","0"],["is_tank","是可打坦克?","1"],
+    ["fade_in/solid/fade_out","幽灵三相位 one-hot","0, 1, 0"],
+    ["phase_left / 15","相位剩余秒数","0.267"],["wall_touching","敌贴墙","0"],
+    ["knockback_x/y","敌被击退中(打断弹道)","0, 0"],["idle / 3","敌静止时长","0.02"],
+    ["alive","敌存活","1"],["aim_x, aim_y","敌炮塔指向(要躲的方向!)","-0.82, 0.57"],
+    ["valid","槽位有效标记(池化屏蔽用)","1"]]},
+  bullet: {name:"子弹 bullet · 8 维/槽 ×40 槽", color:"#ff9b77", rows:[
+    ["(b.x-my.x)/960","相对位移 x","0.063"],["(b.y-my.y)/600","相对位移 y","-0.067"],
+    ["distance / DIAG","距离","0.076"],["vx / 440","速度分量 x(弹速440归一)","0.909"],
+    ["vy / 440","速度分量 y","-0.273"],["is_mine","是我自己射的","0"],
+    ["ignore_walls","堡垒弹穿墙(掩体无效!)","0"],["valid","槽位有效","1"]]},
+  wall: {name:"墙 wall · 5 维/槽 ×12 槽", color:"#7d939f", rows:[
+    ["(cx-my.x)/960","墙中心相对位移 x","-0.073"],["(cy-my.y)/600","墙中心相对位移 y","0.050"],
+    ["w / 960","墙宽","0.094"],["h / 600","墙高","0.027"],["valid","槽位有效","1"]]},
+};
+const explorer = document.getElementById("explorer");
+function showSeg(key){
+  document.querySelectorAll("#obsBar button").forEach(b=>b.classList.toggle("sel", b.dataset.seg===key));
+  const f = FIELDS[key];
+  explorer.innerHTML = `<p class="obs-hint" style="color:${f.color}">${f.name}（示例值取自图①的局面）</p>` +
+    `<table class="kv">${f.rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("")}</table>`;
+}
+document.querySelectorAll("#obsBar button").forEach(b=>b.addEventListener("click", ()=>showSeg(b.dataset.seg)));
+showSeg("enemy");
+
+/* ── PPO clip 交互曲线 ─────────────────────────────────── */
+const clip = document.getElementById("clipCanvas").getContext("2d");
+function drawClip(){
+  const eps = parseFloat(document.getElementById("epsRange").value);
+  const adv = parseFloat(document.getElementById("advRange").value);
+  document.getElementById("epsVal").textContent = eps.toFixed(2);
+  document.getElementById("advVal").textContent = (adv>=0?"+":"") + adv.toFixed(1);
+  const W = 640, H = 280, L = 46, B = 214, T = 24, R = 14;
+  const x = r => L + (r - 0.25) / 1.75 * (W - L - R);
+  const ymin = -2.2, ymax = 2.2, y = v => B - (v - ymin) / (ymax - ymin) * (B - T);
+  clip.clearRect(0,0,W,H);
+  clip.strokeStyle = "#293947"; clip.fillStyle = "#8da2ad"; clip.font = "10px monospace";
+  clip.beginPath(); clip.moveTo(L, y(0)); clip.lineTo(W - R, y(0)); clip.stroke();
+  clip.beginPath(); clip.moveTo(x(1), T); clip.lineTo(x(1), B); clip.stroke();
+  clip.fillText("r=1(新=旧策略)", x(1) + 5, T + 10);
+  clip.fillText("概率比 r", W/2, H - 8);
+  for (const v of [-2,-1,1,2]) { clip.fillText(v, 16, y(v) + 3); clip.beginPath(); clip.moveTo(L, y(v)); clip.lineTo(W - R, y(v)); clip.strokeStyle = "#1c2b36"; clip.stroke(); }
+  for (const v of [1-eps, 1+eps]) { clip.beginPath(); clip.moveTo(x(v), T); clip.lineTo(x(v), B); clip.strokeStyle = "#48637755"; clip.setLineDash([4,4]); clip.stroke(); clip.setLineDash([]); }
+  clip.fillStyle = "#486377"; clip.fillRect(x(1+eps), T, 8, B - T); clip.fillRect(x(1-eps) - 8, T, 8, B - T);
+  clip.fillStyle = "#8da2ad"; clip.fillText("梯度=0 区", x(1+eps) + 4, B - 6);
+  const plot = (fn, color, width) => {
+    clip.strokeStyle = color; clip.lineWidth = width; clip.beginPath();
+    for (let r = 0.25; r <= 2.001; r += 0.005) { const v = fn(r); const py = Math.max(T, Math.min(B, y(v))); (r === 0.25 ? clip.moveTo(x(r), py) : clip.lineTo(x(r), py)); }
+    clip.stroke();
+  };
+  plot(r => r * adv, "#b7ec74", 1.4);
+  plot(r => Math.min(r * adv, Math.max(1 - eps, Math.min(1 + eps, r)) * adv), "#ff8054", 2.4);
+  clip.fillStyle = "#b7ec74"; clip.fillText("— 线性目标 r·Â", W - 150, T + 12);
+  clip.fillStyle = "#ff8054"; clip.fillText("— PPO clip 目标", W - 150, T + 26);
+}
+document.getElementById("epsRange").addEventListener("input", drawClip);
+document.getElementById("advRange").addEventListener("input", drawClip);
+drawClip();
+
+/* ── 迷你 SVG 折线/条形图 ──────────────────────────────── */
+function svgLine(id, data, color, opts = {}){
+  const el = document.getElementById(id); if (!el) return;
+  const vb = el.getAttribute("viewBox").split(" ").map(Number), W = vb[2], H = vb[3];
+  const L = 44, R = 12, T = 14, B = H - 26;
+  const ymin = opts.ymin ?? Math.min(...data) * 0.92, ymax = opts.ymax ?? Math.max(...data) * 1.08;
+  const X = i => L + i / Math.max(1, data.length - 1) * (W - L - R);
+  const Y = v => B - (v - ymin) / (ymax - ymin) * (B - T);
+  let s = "";
+  for (const gv of opts.grid ?? [ymin, (ymin+ymax)/2, ymax]) {
+    s += `<line x1="${L}" y1="${Y(gv)}" x2="${W-R}" y2="${Y(gv)}" stroke="#1c2b36"/><text x="${L-6}" y="${Y(gv)+3}" fill="#8da2ad" font-size="9" text-anchor="end">${gv.toFixed(opts.gd ?? 1)}</text>`;
+  }
+  if (opts.shadeX !== undefined) s += `<rect x="${L}" y="${T}" width="${X(opts.shadeX)-L}" height="${B-T}" fill="#ffd08015"/>` + `<text x="${L+8}" y="${T+14}" fill="#ffd080" font-size="9">课前期（镜像+随机对手）</text>`;
+  if (opts.markX !== undefined) s += `<line x1="${X(opts.markX)}" y1="${T}" x2="${X(opts.markX)}" y2="${B}" stroke="#ff8054" stroke-dasharray="3 3"/><text x="${X(opts.markX)+6}" y="${T+14}" fill="#ff8054" font-size="9">进全联赛</text>`;
+  const pts = data.map((v,i)=>`${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+  s += `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.8"/>`;
+  if (opts.dots) data.forEach((v,i)=>{ if (i % (opts.dots===true?1:opts.dots) === 0) s += `<circle cx="${X(i)}" cy="${Y(v)}" r="1.7" fill="${color}"/>`; });
+  s += `<text x="${L}" y="${H-8}" fill="#8da2ad" font-size="9">${opts.x0 ?? "1"}</text><text x="${W-R}" y="${H-8}" fill="#8da2ad" font-size="9" text-anchor="end">${opts.x1 ?? data.length}</text>`;
+  el.innerHTML = s;
+}
+const L3_PTS = [1.83,1.67,1.83,1.54,1.46,2.12,1.96,1.71,1.46,1.71,1.46,1.71,1.58,1.38,1.71,1.54,1.58,2.04,1.96,1.42,1.29,2.04,1.62,2.08,1.67,1.29,1.75,1.54,1.92,1.67,0.38,0.58,0.21,0.38,0.75,0.62,0.12,0.54,0.54,0.54,0.46,0.5,0.29,0.88,0.5,0.46,0.5,0.58,0.71,0.46,0.62,0.38,0.75,0.54,0.25,0.71,0.42,0.79,0.75,0.75,0.79,0.62,0.5,0.46,0.62,0.67,0.54,0.46,0.62,0.42,0.5,0.46,0.54,0.33,0.58,0.67,0.54,0.5,0.42,0.38,0.46,0.83,0.62,0.42,0.79,0.5,0.58,0.54,0.58,0.46,0.46,0.42,0.58,0.33,0.42,0.42,0.38,0.5,0.54,0.5,0.58,0.42,0.54,0.88,0.29,0.33,0.62,0.71,0.46,0.75,0.88,0.83,0.75,0.71,0.29,0.42,0.46,0.38,0.75,0.46,0.54,0.54,0.42,0.5,0.58];
+const L3_ENT = [0.92,0.89,0.91,0.87,0.95,0.99,0.98,1.03,1.09,1.06,1.13,1.14,1.22,1.2,1.37,1.26,1.21,1.33,1.32,1.39,1.42,1.35,1.37,1.4,1.52,1.47,1.49,1.53,1.44,1.58,1.36,1.45,1.34,1.51,1.64,1.56,1.57,1.64,1.68,1.66,1.56,1.52,1.59,1.58,1.63,1.63,1.64,1.78,1.7,1.55,1.75,1.71,1.55,1.56,1.63,1.62,1.64,1.63,1.65,1.71,1.69,1.68,1.89,1.82,1.78,1.89,1.84,1.9,1.98,2.0,1.99,1.78,1.97,2.01,1.83,1.99,1.95,1.88,1.98,1.99,1.96,1.94,2.01,2.03,2.01,2.07,2.11,2.07,1.98,1.95,1.95,1.87,2.0,2.12,2.08,2.12,2.1,2.09,2.24,2.16,2.06,2.15,2.2,2.17,2.13,2.06,1.91,2.03,2.14,2.21,1.95,2.09,1.94,1.99,1.95,2.06,1.88,2.2,2.15,2.17,2.06,2.29,2.34,2.17,2.23];
+svgLine("l3Chart", L3_PTS, "#b7ec74", {shadeX: 9, markX: 10, ymin: 0, ymax: 2.4, x0: "更新 1", x1: "更新 625（每5个采样）", gd: 0});
+svgLine("entChart", L3_ENT, "#ffd080", {ymin: 0.5, ymax: 2.5});
+svgLine("bcAcc", [0.758,0.772,0.777,0.778,0.779,0.779,0.78,0.78,0.781,0.781], "#b7ec74", {ymin: 0.74, ymax: 0.8, x0: "epoch 1", x1: "epoch 10", gd: 3, dots: 1});
+svgLine("bcLoss", [1.009,0.946,0.923,0.913,0.906,0.898,0.894,0.889,0.884,0.882], "#ff8054", {ymin: 0.86, ymax: 1.03, x0: "epoch 1", x1: "epoch 10", gd: 2, dots: 1});
+
+(function actBars(){
+  const data = [["N",315182],["NE",250866],["E",400497],["SE",244386],["S",301332],["SW",249663],["W",409260],["NW",251406],["STAY",377060]];
+  const total = data.reduce((a,[,v])=>a+v,0);
+  const el = document.getElementById("actChart");
+  const bw = 460 / data.length;
+  let s = "";
+  data.forEach(([name,v],i)=>{
+    const pct = v/total*100, h = pct*10;
+    s += `<rect x="${i*bw+8}" y="${200-h}" width="${bw-16}" height="${h}" fill="${name==="STAY" ? "#7d939f" : "#ff8054"}"/>`
+      + `<text x="${i*bw+bw/2}" y="${194-h}" fill="#edf4f2" font-size="9" text-anchor="middle">${pct.toFixed(1)}%</text>`
+      + `<text x="${i*bw+bw/2}" y="214" fill="#8da2ad" font-size="9.5" text-anchor="middle">${name}</text>`;
+  });
+  el.innerHTML = s;
+})();
+</script>
+</body>
+</html>
