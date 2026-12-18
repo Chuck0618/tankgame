@@ -26,10 +26,8 @@ def main() -> int:
     options = parser.parse_args()
 
     bundle = torch.load(options.ckpt, map_location="cpu", weights_only=False)
-    if bundle.get("feature_version") != FEATURE_VERSION:
-        raise SystemExit(f"checkpoint feature version {bundle.get('feature_version')} "
-                         f"!= current {FEATURE_VERSION}; rebuild dataset first")
-    net = TankNet(hidden=bundle.get("hidden", 64), entity=bundle.get("entity", 32))
+    net = TankNet(hidden=bundle.get("hidden", 64), entity=bundle.get("entity", 32),
+                  window=bundle.get("window", 1))
     net.load_state_dict(bundle["model"])
     net.eval()
 
@@ -40,7 +38,7 @@ def main() -> int:
 
     out = Path(options.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    sample = torch.zeros(1, OBS_DIM)
+    sample = torch.zeros(1, OBS_DIM * net.window)
     torch.onnx.export(PolicyHead(), sample, str(out), input_names=["obs"],
                       output_names=["move_logits", "fire_logits"],
                       dynamic_axes={"obs": {0: "batch"}}, opset_version=17)
@@ -50,7 +48,7 @@ def main() -> int:
     session = ort.InferenceSession(str(out), providers=["CPUExecutionProvider"])
     rng = np.random.default_rng(3)
     for _ in range(8):
-        obs = rng.normal(size=(1, OBS_DIM)).astype(np.float32)
+        obs = rng.normal(size=(1, OBS_DIM * net.window)).astype(np.float32)
         torch_out = [t.numpy() for t in net(torch.from_numpy(obs))[:2]]
         ort_out = session.run(None, {"obs": obs})
         for a, b in zip(torch_out, ort_out):

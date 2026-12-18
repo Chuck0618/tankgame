@@ -13,6 +13,7 @@ MAP = (960.0, 600.0)
 DIAG = np.hypot(*MAP).item()
 MOVES = ("N", "NE", "E", "SE", "S", "SW", "W", "NW", "STAY")
 MOVE_INDEX = {name: index for index, name in enumerate(MOVES)}
+WINDOW = 5  # stacked frames (0.25 s of history) for bullet/ghost tracking
 DIRS = {
     "N": (0.0, -1.0), "NE": (0.7071, -0.7071), "E": (1.0, 0.0), "SE": (0.7071, 0.7071),
     "S": (0.0, 1.0), "SW": (-0.7071, 0.7071), "W": (-1.0, 0.0), "NW": (-0.7071, -0.7071),
@@ -180,3 +181,28 @@ def encode_state(state: dict) -> np.ndarray:
                 "bullets": state.get("bullets", []), "walls": state.get("walls", []),
                 "time_left": state.get("time_left", 0.0)}
     return encode_snapshot(snapshot, state["me"]["id"])
+
+
+class WindowBuffer:
+    """Rolling stack of the newest WINDOW ego observations, zero-padded at match start.
+
+    Mirrored exactly by the dataset loader: a new episode (frame_id <= previous or
+    frame_id == 1) clears history, padded frames are all-zero on the left.
+    """
+
+    def __init__(self, window: int = WINDOW):
+        self.window = max(1, window)
+        self.frames: list[np.ndarray] = []
+        self.last_frame = 0
+
+    def push(self, state: dict) -> np.ndarray:
+        frame_id = state.get("frame_id", 0)
+        if frame_id == 1 or frame_id <= self.last_frame:
+            self.frames = []
+        self.last_frame = frame_id
+        encoded = encode_state(state)
+        self.frames.append(encoded)
+        if len(self.frames) > self.window:
+            self.frames.pop(0)
+        pad = [np.zeros(OBS_DIM, dtype=np.float32)] * (self.window - len(self.frames))
+        return np.concatenate(pad + self.frames)

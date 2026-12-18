@@ -19,17 +19,19 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from training.dataset import build_window, window_index
+from training.features import WINDOW
 from training.model import FEATURE_VERSION, TankNet
 
 
-def evaluate(net: TankNet, obs: np.ndarray, move: np.ndarray, fire: np.ndarray,
-             batch: int) -> dict:
+def evaluate(net: TankNet, obs: np.ndarray, idx: np.ndarray, move: np.ndarray, fire: np.ndarray,
+             batch: int, window: int) -> dict:
     move_correct = fire_correct = fire_pos = fire_true_pos = 0
     loss_total = 0.0
     with torch.no_grad():
         for start in range(0, len(move), batch):
-            part = slice(start, start + batch)
-            x = torch.from_numpy(obs[part].astype(np.float32))
+            part = np.arange(start, min(start + batch, len(move)))
+            x = torch.from_numpy(build_window(obs, idx, part, window))
             y_move = torch.from_numpy(move[part].astype(np.int64))
             y_fire = torch.from_numpy(fire[part].astype(np.int64))
             move_logits, fire_logits, _ = net(x)
@@ -60,12 +62,13 @@ def main() -> int:
     parser.add_argument("--entity", type=int, default=32)
     parser.add_argument("--threads", type=int, default=24)
     parser.add_argument("--val-matches", type=int, default=60)
+    parser.add_argument("--window", type=int, default=WINDOW)
     options = parser.parse_args()
 
     torch.set_num_threads(options.threads)
-    data = np.load(options.data)
+    data, idx = window_index(options.data, options.window)
     obs, move, fire, match = data["obs"], data["move"], data["fire"], data["match"]
-    print(f"samples {len(move):,}  matches {len(np.unique(match))}", flush=True)
+    print(f"samples {len(move):,}  matches {len(np.unique(match))}  window {options.window}", flush=True)
 
     rng = np.random.default_rng(7)
     matches = np.unique(match)
@@ -81,7 +84,7 @@ def main() -> int:
     fire_weight = torch.tensor([1.0, float(np.clip(len(train_index) / positives - 1.0, 1.0, 5.0))])
     print(f"fire positives {positives:,} -> pos weight {float(fire_weight[1]):.1f}", flush=True)
 
-    net = TankNet(hidden=options.hidden, entity=options.entity)
+    net = TankNet(hidden=options.hidden, entity=options.entity, window=options.window)
     print(f"parameters {sum(p.numel() for p in net.parameters()):,}", flush=True)
     optimiser = torch.optim.AdamW(net.parameters(), lr=options.lr, weight_decay=1e-4)
 
@@ -95,7 +98,7 @@ def main() -> int:
         running = 0.0
         for start in range(0, len(train_index), options.batch):
             part = train_index[start:start + options.batch]
-            x = torch.from_numpy(obs[part].astype(np.float32))
+            x = torch.from_numpy(build_window(obs, idx, part, options.window))
             y_move = torch.from_numpy(move[part].astype(np.int64))
             y_fire = torch.from_numpy(fire[part].astype(np.int64))
             move_logits, fire_logits, _ = net(x)
@@ -104,8 +107,8 @@ def main() -> int:
             optimiser.zero_grad(set_to_none=True)
             loss.backward()
             optimiser.step()
-            running += float(loss) * len(part)
-        val = evaluate(net, obs[val_index], move[val_index], fire[val_index], options.batch)
+            running += float(loss.detach()) * len(part)
+        val = evaluate(net, obs, idx, move[val_index], fire[val_index], options.batch, options.window)
         record = {"epoch": epoch, "train_loss": running / len(train_index), **val,
                   "seconds": round(time.monotonic() - started, 1)}
         history.append(record)
@@ -113,7 +116,8 @@ def main() -> int:
         if val["loss"] < best["loss"]:
             best = val | {"epoch": epoch}
             torch.save({"model": net.state_dict(), "hidden": options.hidden,
-                        "entity": options.entity, "feature_version": FEATURE_VERSION,
+                        "entity": options.entity, "window": options.window,
+                        "feature_version": FEATURE_VERSION,
                         "data": str(options.data), "val": best, "history": history}, out)
     print(f"best epoch {best['epoch']} loss {best['loss']:.4f} -> {out}", flush=True)
     return 0

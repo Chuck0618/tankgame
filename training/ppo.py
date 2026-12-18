@@ -30,10 +30,10 @@ from torch.distributions import Categorical
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from training.env import CANONICAL, MOVES, free_port, make_workspace, play_match  # noqa: E402
 from training.evaluate import build_policy  # noqa: E402
-from training.features import encode_state, fire_target  # noqa: E402
+from training.features import WindowBuffer, encode_state, fire_target  # noqa: E402
 from training.model import FEATURE_VERSION, TankNet, load_policy  # noqa: E402
 
-GAMMA, LAMBDA, CLIP, VALUE_COEF, ENTROPY_COEF = 0.995, 0.95, 0.2, 0.5, 0.005
+GAMMA, LAMBDA, CLIP, VALUE_COEF = 0.995, 0.95, 0.2, 0.5
 
 
 @lru_cache(maxsize=32)
@@ -47,6 +47,7 @@ class LearnerEpisode:
 
     def __init__(self, net: TankNet, name: str, seed: int):
         self.net, self.name = net, name
+        self.buffer = WindowBuffer(getattr(net, "window", 1))
         self.rng = np.random.default_rng(seed)
         self.prev = None
         self.rows: list[tuple] = []      # obs, move_a, fire_a, logp, value
@@ -67,7 +68,7 @@ class LearnerEpisode:
         self.prev = {"kills": me["kills"], "deaths": me["deaths"], "hp": me["hp"]}
         if not self.alive:
             return {"move": "STAY", "fire": False, "target_id": None}
-        obs = encode_state(state)
+        obs = self.buffer.push(state)
         x = torch.from_numpy(obs[None, :])
         with torch.no_grad():
             move_logits, fire_logits, value = self.net(x)
@@ -125,12 +126,13 @@ class LearnerEpisode:
 def save(net: TankNet, options, path: Path, extra: dict | None = None):
     path.parent.mkdir(parents=True, exist_ok=True)
     bundle = {"model": net.state_dict(), "hidden": options.hidden, "entity": options.entity,
-              "feature_version": FEATURE_VERSION, "kind": "ppo"}
+              "window": getattr(net, "window", 1), "feature_version": FEATURE_VERSION,
+              "kind": "ppo"}
     bundle.update(extra or {})
     torch.save(bundle, path)
 
 
-async def match_job(index, options, net, pool_specs, ready: asyncio.Queue, semaphore):
+async def match_job(index, options, net, pool_specs, warm_specs, ready: asyncio.Queue, semaphore):
     async with semaphore:
         policies: dict = {}
         learner_seats = [CANONICAL[(seat + index) % len(CANONICAL)] for seat in options.learner_seats]
@@ -138,11 +140,12 @@ async def match_job(index, options, net, pool_specs, ready: asyncio.Queue, semap
         for seat in learner_seats:
             episode = LearnerEpisode(net, seat, seed=options.seed_base + 31 * index)
             policies[seat] = episodes[seat] = episode
+        specs = warm_specs if index < options.warm_matches else pool_specs
         cursor = 0
         for seat in CANONICAL:
             if seat in policies:
                 continue
-            spec = pool_specs[(index + cursor) % len(pool_specs)]
+            spec = specs[(index + cursor) % len(specs)]
             policies[seat] = (build_policy(spec, seed=options.seed_base + 977 * index + cursor)
                               if spec.startswith("random:") else frozen_policy(spec))
             cursor += 1
@@ -161,13 +164,14 @@ async def match_job(index, options, net, pool_specs, ready: asyncio.Queue, semap
         return payload
 
 
-async def rollout(options, net, pool_specs, ready: asyncio.Queue, stop: asyncio.Event):
+async def rollout(options, net, pool_specs, warm_specs, ready: asyncio.Queue, stop: asyncio.Event):
     semaphore = asyncio.Semaphore(options.parallel)
     index = 0
     inflight = set()
     while not stop.is_set():
         while len(inflight) < options.parallel and index < options.matches:
-            inflight.add(asyncio.create_task(match_job(index, options, net, pool_specs, ready, semaphore)))
+            inflight.add(asyncio.create_task(
+                match_job(index, options, net, pool_specs, warm_specs, ready, semaphore)))
             index += 1
         if not inflight:
             break
@@ -199,7 +203,7 @@ def ppo_update(net, optimiser, batch, options):
             policy_loss = -surrogate.mean()
             value_loss = F.smooth_l1_loss(value, ret[part])
             entropy = (move_dist.entropy() + fire_dist.entropy()).mean()
-            loss = policy_loss + VALUE_COEF * value_loss - ENTROPY_COEF * entropy
+            loss = policy_loss + VALUE_COEF * value_loss - options.entropy_coef * entropy
             optimiser.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(net.parameters(), 0.5)
@@ -225,14 +229,16 @@ async def main(options) -> int:
     net = TankNet(hidden=options.hidden, entity=options.entity)
     if options.init:
         bundle = torch.load(options.init, map_location="cpu", weights_only=False)
+        net = TankNet(hidden=options.hidden, entity=options.entity, window=bundle.get("window", 1))
         net.load_state_dict(bundle["model"])
-        print(f"warm start from {options.init}", flush=True)
+        print(f"warm start from {options.init} (window {net.window})", flush=True)
     pool_specs = [item.split("=", 1)[-1] for item in options.opponents.split(",")]
+    warm_specs = [item.split("=", 1)[-1] for item in options.warm_opponents.split(",") if item]
     out_dir = Path(options.out).parent
     optimiser = torch.optim.AdamW(net.parameters(), lr=options.lr)
     ready: asyncio.Queue = asyncio.Queue(maxsize=64)
     stop = asyncio.Event()
-    rollout_task = asyncio.create_task(rollout(options, net, pool_specs, ready, stop))
+    rollout_task = asyncio.create_task(rollout(options, net, pool_specs, warm_specs, ready, stop))
 
     episodes, points_log, started, matches_done = [], [], time.monotonic(), 0
     while not (stop.is_set() and ready.empty()):
@@ -277,6 +283,9 @@ if __name__ == "__main__":
     parser.add_argument("--seed-base", type=int, default=90000)
     parser.add_argument("--learner-seats", default="0,1,2", help="CANONICAL seat indices run by the learner")
     parser.add_argument("--opponents", default="preset:阿满,preset:老王,preset:Chuck,random:x")
+    parser.add_argument("--warm-opponents", default="", help="easier pool for the first --warm-matches")
+    parser.add_argument("--warm-matches", type=int, default=0)
+    parser.add_argument("--entropy-coef", type=float, default=0.02)
     parser.add_argument("--pool-size", type=int, default=5)
     parser.add_argument("--snapshot-every", type=int, default=15)
     parser.add_argument("--batch-episodes", type=int, default=24)

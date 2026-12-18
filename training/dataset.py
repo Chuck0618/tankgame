@@ -19,9 +19,45 @@ from pathlib import Path
 
 import numpy as np
 
-from training.features import MOVE_INDEX, OBS_DIM, encode_snapshot
+from training.features import MOVE_INDEX, OBS_DIM, WINDOW, encode_snapshot
 
 DEFAULT_REPLAYS = Path(__file__).resolve().parents[1] / "replays"
+
+
+def window_index(path: str, window: int = WINDOW):
+    """Index matrix for windowed observations: idx[i, k] = row of the frame k steps back.
+
+    -1 marks padding at episode starts, mirroring the left zero-padding of the runtime
+    WindowBuffer (oldest frame on the left, newest on the right).
+    """
+    data = np.load(path)
+    obs, match, frame = data["obs"], data["match"], data["frame"]
+    tank = data["tank"] if "tank" in data else None
+    n = len(match)
+    new_ep = np.ones(n, dtype=bool)
+    same = (match[1:] == match[:-1]) & (frame[1:] == frame[:-1] + 1)
+    if tank is not None:
+        same &= tank[1:] == tank[:-1]
+    new_ep[1:] = ~same
+    segment_start = np.maximum.accumulate(np.where(new_ep, np.arange(n), 0))
+    position = np.arange(n) - segment_start
+    idx = np.full((n, window), -1, dtype=np.int32)
+    for k in range(window):
+        valid = np.flatnonzero(position >= k)
+        idx[valid, k] = valid - k
+    return data, idx
+
+
+def build_window(obs: np.ndarray, idx: np.ndarray, part: np.ndarray, window: int) -> np.ndarray:
+    """Assemble float32 windowed batches from raw frames plus the index matrix."""
+    dim = obs.shape[1]
+    out = np.zeros((len(part), window * dim), dtype=np.float32)
+    for k in range(window):
+        sources = idx[part, k]
+        valid = sources >= 0
+        if valid.any():
+            out[valid, (window - 1 - k) * dim:(window - k) * dim] = obs[sources[valid]]
+    return out
 
 
 def extract(args: tuple) -> dict | None:
@@ -33,7 +69,7 @@ def extract(args: tuple) -> dict | None:
         if len(frames) < 30:
             return None
         match_id = int(Path(path).stem.split("-")[-1]) % (2 ** 31)
-        out_obs, out_move, out_fire, out_tank, out_match = [], [], [], [], []
+        out_obs, out_move, out_fire, out_tank, out_match, out_frame = [], [], [], [], [], []
         used_teachers = []
         for tank_index, teacher in enumerate(teachers):
             row = standings.get(teacher)
@@ -53,13 +89,15 @@ def extract(args: tuple) -> dict | None:
                 out_fire.append(1 if acted.get("last_fire") else 0)
                 out_tank.append(tank_index)
                 out_match.append(match_id)
+                out_frame.append(current["frame_id"])
         if not used_teachers:
             return None
         return {"path": str(path), "teachers": used_teachers,
                 "obs": np.stack(out_obs), "move": np.asarray(out_move, dtype=np.uint8),
                 "fire": np.asarray(out_fire, dtype=np.uint8),
                 "tank": np.asarray(out_tank, dtype=np.uint8),
-                "match": np.asarray(out_match, dtype=np.int32)}
+                "match": np.asarray(out_match, dtype=np.int32),
+                "frame": np.asarray(out_frame, dtype=np.int32)}
     except Exception as error:  # A corrupt historical replay must not kill the batch job.
         print(f"skip {path}: {error}", flush=True)
         return None
@@ -101,6 +139,7 @@ def main() -> int:
         fire=np.concatenate([c["fire"] for c in chunks]),
         tank=np.concatenate([c["tank"] for c in chunks]),
         match=np.concatenate([c["match"] for c in chunks]),
+        frame=np.concatenate([c["frame"] for c in chunks]),
         teachers=np.asarray(teachers),
     )
     total = sum(len(c["move"]) for c in chunks)

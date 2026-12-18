@@ -18,17 +18,20 @@ from pathlib import Path
 import aiohttp
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from training.features import MOVES, encode_state, fire_target  # noqa: E402
+from training.features import MOVES, OBS_DIM, WindowBuffer, fire_target  # noqa: E402
 
 
 def build_policy(model_path: str):
     import onnxruntime as ort
 
     session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
-    input_name = session.get_inputs()[0].name
+    input_meta = session.get_inputs()[0]
+    input_name = input_meta.name
+    width = input_meta.shape[1] if isinstance(input_meta.shape[1], int) else OBS_DIM
+    buffer = WindowBuffer(max(1, width // OBS_DIM))
 
     def policy(state: dict) -> dict:
-        obs = encode_state(state)[None, :].astype("float32")
+        obs = buffer.push(state)[None, :].astype("float32")
         move_logits, fire_logits = session.run(None, {input_name: obs})[:2]
         fire = bool(int(fire_logits[0].argmax()) == 1)
         return {"move": MOVES[int(move_logits[0].argmax())], "fire": fire,
