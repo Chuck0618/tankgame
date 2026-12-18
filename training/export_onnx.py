@@ -43,6 +43,14 @@ def main() -> int:
                       output_names=["move_logits", "fire_logits"],
                       dynamic_axes={"obs": {0: "batch"}}, opset_version=17)
 
+    # torch>=2.16 may externalise weights to <out>.data; deployment ships one file.
+    import onnx
+
+    model = onnx.load(str(out))
+    onnx.save(model, str(out))
+    for extra in [p for p in out.parent.glob(out.name + ".*") if p != out]:
+        extra.unlink()
+
     import onnxruntime as ort
 
     session = ort.InferenceSession(str(out), providers=["CPUExecutionProvider"])
