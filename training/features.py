@@ -2,8 +2,11 @@
 
 The encoder consumes a replay GAME_SNAPSHOT (or the equivalent viewer snapshot) plus a
 focal tank id and rebuilds the same ego view the live server sends via STATE_UPDATE.
-Deliberate fairness rule: ghost observations follow the filtered ``enemies`` view, i.e.
-hidden-phase ghosts are invisible, exactly like every hand-written strategy perceives.
+
+Information parity (v5): the NN trains on the SAME information every other client gets.
+That means the full ``ghosts[]`` list (including hidden-phase coordinates, which the
+hand-written strategies all read) and the per-enemy fields those strategies actually
+use (kills, ammo, cooldown, last move, attack rate). No self-imposed handicaps.
 """
 from __future__ import annotations
 
@@ -20,15 +23,15 @@ DIRS = {
     "STAY": (0.0, 0.0),
 }
 
-MAX_ENEMIES = 16   # 7 rivals + central fortress + up to 8 ghosts
+MAX_ENEMIES = 16   # 7 rivals + central fortress + up to 8 ghosts (all phases)
 MAX_BULLETS = 40
 MAX_WALLS = 12
-ME_DIM = 14
-ENEMY_DIM = 21
+ME_DIM = 19        # 14 base + kills + deaths + last-move(2) + attack_rate
+ENEMY_DIM = 29     # 21 base + kills + deaths + ammo + cooldown + last-move(2) + attack_rate + connected
 BULLET_DIM = 8
 WALL_DIM = 5
 OBS_DIM = ME_DIM + MAX_ENEMIES * ENEMY_DIM + MAX_BULLETS * BULLET_DIM + MAX_WALLS * WALL_DIM
-PHASES = ("fade_in", "solid", "fade_out")
+PHASES = ("fade_in", "solid", "fade_out")  # hidden is encoded as all-zero phase bits
 
 
 def _unit(direction: str) -> tuple[float, float]:
@@ -64,8 +67,18 @@ def fire_target(state: dict) -> str | None:
     return best["id"] if best else None
 
 
+def _last_move(entity: dict) -> tuple[float, float]:
+    """Unit vector of the entity's last movement; ghosts fall back to their velocity."""
+    if "last_action" in entity:
+        return _unit(entity.get("last_action", "STAY"))
+    vx, vy = entity.get("vx", 0.0), entity.get("vy", 0.0)
+    norm = float(np.hypot(vx, vy))
+    return (vx / norm, vy / norm) if norm > 1e-6 else (0.0, 0.0)
+
+
 def _me_vector(me: dict, time_left: float) -> list[float]:
     dx, dy = _unit(me.get("angle", "STAY"))
+    lx, ly = _last_move(me)
     ammo = me.get("ammo")
     return [
         me["x"] / MAP[0], me["y"] / MAP[1],
@@ -79,13 +92,19 @@ def _me_vector(me: dict, time_left: float) -> list[float]:
         1.0 if me.get("fortress") else 0.0,
         min(1.0, time_left / 90.0),
         1.0 if me.get("alive", True) else 0.0,
+        min(1.0, me.get("kills", 0) / 8.0),
+        min(1.0, me.get("deaths", 0) / 4.0),
+        lx, ly,
+        min(1.0, me.get("attack_rate", 0.0) / 2.0),
     ]
 
 
 def _enemy_vector(entity: dict, me: dict) -> list[float]:
     dx, dy = _unit(entity.get("angle", "STAY"))
+    lx, ly = _last_move(entity)
     phase = entity.get("phase")
     aim_x, aim_y = _unit(entity.get("aim_angle", "STAY")) if "aim_angle" in entity else (0.0, 0.0)
+    ammo = entity.get("ammo")
     return [
         (entity["x"] - me["x"]) / MAP[0], (entity["y"] - me["y"]) / MAP[1],
         np.hypot(entity["x"] - me["x"], entity["y"] - me["y"]) / DIAG,
@@ -103,6 +122,13 @@ def _enemy_vector(entity: dict, me: dict) -> list[float]:
         min(1.0, entity.get("idle_seconds", 0.0) / 3.0),
         1.0 if entity.get("alive", True) else 0.0,
         aim_x, aim_y,
+        min(1.0, entity.get("kills", 0) / 8.0),
+        min(1.0, entity.get("deaths", 0) / 4.0),
+        1.0 if (ammo is None or entity.get("ammo_infinite")) else ammo / 75.0,
+        1.0 if entity.get("cooldown_ready") else 0.0,
+        lx, ly,
+        min(1.0, entity.get("attack_rate", 0.0) / 2.0),
+        1.0 if entity.get("connected", True) else 0.0,
         1.0,  # valid slot marker
     ]
 
@@ -129,10 +155,10 @@ def _wall_vector(wall: dict, me: dict) -> list[float]:
 
 
 def visible_enemies(snapshot: dict, me: dict) -> list[dict]:
-    """Mirror the server's enemies list minus the hidden-ghost information leak."""
+    """Full parity with the other clients: rival tanks plus ALL ghosts, hidden included."""
     enemies = [tank for tank in snapshot["tanks"]
                if tank.get("alive") and tank["id"] != me["id"]]
-    enemies += [ghost for ghost in snapshot["ghosts"] if ghost.get("phase") in PHASES]
+    enemies += list(snapshot.get("ghosts", []))
     return enemies
 
 
@@ -173,11 +199,9 @@ def encode_snapshot(snapshot: dict, tank_id: str) -> np.ndarray | None:
 
 
 def encode_state(state: dict) -> np.ndarray:
-    """Encode a live STATE_UPDATE (ego payload) into the same fair feature layout."""
+    """Encode a live STATE_UPDATE (ego payload) with the same full information parity."""
     others = [entity for entity in state.get("enemies", []) if not is_ghost(entity)]
-    visible_ghosts = [entity for entity in state.get("enemies", [])
-                      if is_ghost(entity) and entity.get("phase") in PHASES]
-    snapshot = {"tanks": [state["me"]] + others, "ghosts": visible_ghosts,
+    snapshot = {"tanks": [state["me"]] + others, "ghosts": list(state.get("ghosts", [])),
                 "bullets": state.get("bullets", []), "walls": state.get("walls", []),
                 "time_left": state.get("time_left", 0.0)}
     return encode_snapshot(snapshot, state["me"]["id"])
