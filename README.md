@@ -45,7 +45,7 @@ def decide(state):          # 服务器每隔一小会儿就把战场情况发�
 | **预设 / preset** | 写好的策略模板（`presets/*.py`），一键套用 |
 | **操控台 / control room** | 打开 `http://127.0.0.1:8000/` 看到的控制面板，能改参数、改代码、开/停 |
 | **观战页 / spectator** | `http://127.0.0.1:8000/spectator`，只读直播，谁都能看 |
-| **回放 / replay** | 每局结束存一个 `replays/replay-*.json`，可逐帧重播 |
+| **回放 / replay** | 每局结束存一个 `replays/replay-*.json.gz`，可逐帧重播；API 自动解压 |
 
 ---
 
@@ -141,8 +141,10 @@ state = {
 立即对当前引擎生效，并写回 `config/match.json`。
 
 其中 **Replay storage（GB）** 是**录像存储上限**，默认 **100 GB**：
-每局结束服务器按 ID（时间戳）从旧到新删除录像文件，直到总大小不超过这个上限；
+每局结束服务器按 ID（时间戳）从旧到新删除录像文件，直到实际落盘大小不超过这个上限；
 **最新一局永远保留**。把数值调小会**立刻**触发清理。想临时看某局的回放，记得别让它被裁掉。
+新录像以 gzip 保存（实测约为原 JSON 的 4%～5%），API 仍返回原 JSON；`latest` 直接解析
+最新录像，不再写第二份 `latest.json`。jingdong 生产上限为 **10 GB**，只保存本地新回放。
 
 命令行临时改参数：
 ```bash
@@ -168,7 +170,7 @@ clients/      Python AI 客户端与启动器（mock.py 跑策略，sandbox.py �
 presets/      16 个内置策略 + 你自己另存的自定义预设（.py）
 config/       运行时配置：roster.json（谁上场）、strategies.json（各人代码）、match.json（参数）
 data/         永久数据：stats.json（排名）、history.json（近期战绩）
-replays/      每局录像 replay-*.json（受"存储上限"管理）
+replays/      每局录像 replay-*.json.gz（gzip 落盘，受"存储上限"管理）
 public/       前端：操控台 index.html、观战 spectator.html、历史 history.html 及 js/css
 tests/        单元 + 集成 + 浏览器测试
 docs/         更细的协议与提示词文档
@@ -195,7 +197,8 @@ make test          # 上面两个都跑
 - **标准部署与一键安装见 [`DEPLOY.md`](DEPLOY.md)**：源码与运行实例分离，实例默认在
   `~/tankgame-instance/`。
 - **生产只部署在 jingdong**：源码 `/home/jingdong/apps/tank`，实例
-  `/home/jingdong/apps/tank-instance`，回放写 NFS；本地不做持久生产部署。
+  `/home/jingdong/apps/tank-instance`，回放保存在实例本地目录并 gzip 压缩，不再写 NFS；
+  本地不做持久生产部署。
   生产运维详见 [`SERVER_RUNTIME.md`](SERVER_RUNTIME.md)。
 - 公网访问走两条独立链路：`tankgame.huchq.cn`（frp 隧道）与 `tankgame2.huchq.cn`（Mesh 直连）。
   观战对所有人开放；**操控台、所有写操作、策略代码读取需要登录**（basic_auth）。

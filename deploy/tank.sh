@@ -16,7 +16,13 @@ SRC="${TANK_SRC:-${SRC:-$SRC_DEFAULT}}"
 HOST="${TANK_HOST:-${HOST:-0.0.0.0}}"
 PORT="${TANK_PORT:-${PORT:-8000}}"
 AUTO_START="${TANK_AUTO_START:-${AUTO_START:-1}}"
-REPLAYS_DIR="${TANK_REPLAYS_DIR:-${REPLAYS_DIR:-}}"
+# An explicitly empty TANK_REPLAYS_DIR means local instance storage. This matters
+# when migrating an existing instance away from an NFS/external replay symlink.
+if [[ ${TANK_REPLAYS_DIR+x} ]]; then
+  REPLAYS_DIR="$TANK_REPLAYS_DIR"
+else
+  REPLAYS_DIR="${REPLAYS_DIR:-}"
+fi
 VENV_PY="$INSTANCE/.venv/bin/python"
 
 log() { printf '\033[1;32m[tank]\033[0m %s\n' "$*"; }
@@ -30,9 +36,9 @@ check_deps() {
     if [[ "${TANK_INSTALL_DEPS:-1}" == "1" ]] && command -v apt-get >/dev/null 2>&1; then
       log "Installing build dependencies with apt-get (may ask for sudo password)"
       sudo apt-get update
-      sudo apt-get install -y build-essential python3 python3-venv python3-pip curl git
+      sudo apt-get install -y build-essential zlib1g-dev python3 python3-venv python3-pip curl git
     else
-      die "Missing commands: ${missing[*]}. Debian/Ubuntu: sudo apt-get install -y build-essential python3 python3-venv python3-pip curl git"
+      die "Missing commands: ${missing[*]}. Debian/Ubuntu: sudo apt-get install -y build-essential zlib1g-dev python3 python3-venv python3-pip curl git"
     fi
   fi
   for cmd in g++ make python3 curl; do command -v "$cmd" >/dev/null 2>&1 || die "Still missing: $cmd"; done
@@ -54,6 +60,12 @@ install() {
     fi
     ln -sfn "$REPLAYS_DIR" "$INSTANCE/replays"
   else
+    if [[ -L "$INSTANCE/replays" ]]; then
+      # Remove only the symlink, never its target. Existing external/NFS replay
+      # files are deliberately left untouched; new matches will be stored locally.
+      log "Replay storage: local $INSTANCE/replays (replacing symlink)"
+      rm "$INSTANCE/replays"
+    fi
     mkdir -p "$INSTANCE/replays"
   fi
 

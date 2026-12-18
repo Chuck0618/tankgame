@@ -12,7 +12,7 @@ all: $(SERVER)
 
 $(SERVER): $(SERVER_SOURCES) arena/arena.hpp arena/server.hpp arena/stats.hpp arena/presets.hpp $(wildcard presets/*.py)
 	mkdir -p $(BUILD_DIR)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SERVER_SOURCES) -o $@.tmp
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SERVER_SOURCES) -o $@.tmp -lz
 	mv $@.tmp $@
 
 $(ENGINE_TEST): tests/engine_test.cpp arena/engine.cpp arena/arena.hpp

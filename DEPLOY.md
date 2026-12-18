@@ -61,7 +61,7 @@ bash deploy/tank.sh deploy
 Debian/Ubuntu 下脚本会尝试自动安装：
 
 ```bash
-sudo apt-get install -y build-essential python3 python3-venv python3-pip curl git
+sudo apt-get install -y build-essential zlib1g-dev python3 python3-venv python3-pip curl git
 ```
 
 其他发行版请预先安装等价依赖（C++17 编译器、make、Python 3.10+、venv、curl）。设置 `TANK_INSTALL_DEPS=0` 可禁止脚本调用 apt。
@@ -85,9 +85,10 @@ bash deploy/jingdong.sh deploy   # 首次安装/启动
 bash deploy/jingdong.sh update   # 以后更新
 ```
 
-该入口固定使用 `/home/jingdong/apps/tank-instance`，回放软链到
-`/mnt/nfs/tankgame/replays`；Caddy 继续代理 `127.0.0.1:8000`，公网入口不变。
-需要临时验证时可用 `TANK_PORT=8001 bash deploy/jingdong.sh start` 起预发实例。
+该入口固定使用 `/home/jingdong/apps/tank-instance`，回放保存在实例的本地
+`replays/` 目录（gzip，容量上限 10 GB），不再写 NFS。更新时若发现旧的 NFS 软链，
+只解除软链并新建本地目录，NAS 上的旧文件保持不变且不导入。Caddy 继续代理
+`127.0.0.1:8000`，公网入口不变。需要临时验证时可用 `TANK_PORT=8001 bash deploy/jingdong.sh start` 起预发实例。
 
 ## 3. 常用命令
 
@@ -111,7 +112,7 @@ bash deploy/tank.sh update     # git pull + 重新安装；运行中则自动重
 | `TANK_PORT` | `8000` | HTTP/WebSocket 端口 |
 | `TANK_HOST` | `0.0.0.0` | 监听地址；仅本机测试用 `127.0.0.1` |
 | `TANK_AUTO_START` | `1` | `0` 时等待面板手动开始 |
-| `TANK_REPLAYS_DIR` | 空（实例内） | 外置回放目录；自动建软链，适合 NFS/大容量盘 |
+| `TANK_REPLAYS_DIR` | 空（实例内） | 外置回放目录；显式设为空会切回实例本地存储，旧外置软链只解除、目标文件不删除 |
 | `TANK_SRC` | 脚本所在仓库 | 源码目录（一般无需设置） |
 | `TANK_INSTALL_DEPS` | `1` | 缺依赖时是否允许 apt 自动安装 |
 | `TANK_HOME` | `~/tankgame` | bootstrap 的 clone 位置 |
@@ -214,4 +215,4 @@ bash deploy/tank.sh start    # 启动分离后的实例
 | AI 未连接 | `curl http://127.0.0.1:8000/api/health`；检查 `clients.log`，确认实例 `config/roster.json` |
 | 页面 404 | 实例的 `public` 软链应指向源码 `public/`；重新运行 install 可修复 |
 | 策略不生效 | 检查 `/api/strategies` 返回代码与预期是否逐字节一致；沙箱限制为 20000 字节且禁止文件/网络/系统调用 |
-| 回放占盘 | `config/match.json` 的 `replay_storage_gb` 控制上限，服务器自动清理最旧回放 |
+| 回放占盘 | `config/match.json` 的 `replay_storage_gb` 控制实际上限，服务器自动清理最旧回放；新文件为 `.json.gz`，API 自动解压 |

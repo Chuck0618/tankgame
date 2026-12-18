@@ -19,7 +19,7 @@ public/                   Viewer, spectator page, styles, renderer, and this man
 config/strategies.json    Current player code, preset IDs, and always-on enabled/fire values
 config/match.json         Persisted simulation parameters
 config/roster.json        Eight hosted names plus the active 2–8 player entry list
-replays/                  Full replay JSON files
+replays/                  Full replay files (gzip at rest, plain JSON over HTTP)
 data/stats.json           Permanent rankings, outside the public mount
 data/history.json         Thirty most recent structured settlements
 third_party/              Vendored C++ dependencies and licenses
@@ -561,12 +561,15 @@ The spectator page exposes the live match and the same complete **Multi-match ra
 
 ## 9. Replay files
 
-Completed matches create:
+Completed matches create one gzip-compressed archive:
 
 ```text
-replays/replay-TIMESTAMP.json
-replays/latest.json
+replays/replay-TIMESTAMP.json.gz
 ```
+
+The HTTP API transparently decompresses it and still returns the original JSON. Legacy
+`.json` archives remain readable. `/api/replays/latest` resolves the newest archived ID;
+no duplicate `latest.json` is written.
 
 The replay format contains:
 

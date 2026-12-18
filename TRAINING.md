@@ -64,7 +64,8 @@ python -m clients.nn --server ws://127.0.0.1:8000/ws/ai --name Chuck \
 ## Validation gates before any production swap
 
 1. `training/test_fast_env.py` — deterministic replays and control divergence.
-2. `training/test_parity.py` — live vs replay encodings identical.
+2. `training/test_parity.py` — live vs replay encodings identical; `training/test_dataset_io.py`
+   covers plain/gzip replay I/O compatibility.
 3. `tests/integration.py` + `make unit` — production defaults untouched.
 4. `training/evaluate.py` — learner must beat 阿满 on ≥100 rotated matches
    (points average and win rate, ±standard error) before touching a jingdong slot.

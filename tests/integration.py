@@ -1,5 +1,6 @@
 """Cold-start eight-client carrier, active-roster, replay, and restart integration test."""
 import asyncio
+import gzip
 import json
 import os
 from pathlib import Path
@@ -126,10 +127,14 @@ def main():
         }))
         shutil.copy2(ROOT / "config" / "match.json", work / "config" / "match.json")
         match = json.loads((work / "config" / "match.json").read_text())
-        match.update(match_seconds=3, fortress_enabled=False)
+        match.update(match_seconds=3, fortress_enabled=False, replay_storage_gb=10)
         (work / "config" / "match.json").write_text(json.dumps(match))
         shutil.copytree(ROOT / "presets", work / "presets")
         (work / "public").symlink_to(ROOT / "public", target_is_directory=True)
+        # Legacy plain files remain readable after the compressed storage upgrade.
+        legacy = {"format": "tank-arena-replay-v1", "replay_id": 1, "snapshots": [{"frame_id": 1}]}
+        (work / "replays").mkdir()
+        (work / "replays" / "replay-1.json").write_text(json.dumps(legacy))
         try:
             server = start_server(work)
             wait_for_health(work)
@@ -139,13 +144,26 @@ def main():
             ], cwd=ROOT, stdout=client_output, stderr=subprocess.STDOUT)
             ended = asyncio.run(watch_first_match())
 
-            replay_file = work / "replays" / "latest.json"
+            replay_dir = work / "replays"
             deadline = time.time() + 4
-            while not replay_file.exists() and time.time() < deadline:
+            compressed = list(replay_dir.glob("replay-*.json.gz"))
+            while not compressed and time.time() < deadline:
                 time.sleep(.05)
-            replay = json.loads(replay_file.read_text())
+                compressed = list(replay_dir.glob("replay-*.json.gz"))
+            assert len(compressed) == 1
+            replay_file = compressed[0]
+            with gzip.open(replay_file, "rt", encoding="utf-8") as stream:
+                replay = json.load(stream)
             assert replay["format"] == "tank-arena-replay-v1"
             assert len(replay["snapshots"]) > 10 and len(replay["names"]) == 4
+            assert not (replay_dir / "latest.json").exists(), "latest must not duplicate a full replay"
+            replay_id = replay["replay_id"]
+            assert replay_file.name == f"replay-{replay_id}.json.gz"
+            # HTTP stays plain JSON and byte-for-byte compatible at the object level.
+            assert request("/api/replays/latest") == replay
+            assert request(f"/api/replays/{replay_id}") == replay
+            assert request("/api/replays/1") == legacy
+            print("Gzip replay storage, latest resolution, legacy JSON, and replay-by-ID API verified")
 
             ranked = request("/api/rankings")
             assert len(ranked["players"]) == 4 and len(ranked["history"]) == 1

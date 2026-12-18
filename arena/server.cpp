@@ -11,6 +11,7 @@
 #include <regex>
 #include <sstream>
 #include <limits>
+#include <zlib.h>
 
 namespace fs = std::filesystem;
 namespace arena {
@@ -33,6 +34,93 @@ static void write_atomic(const fs::path &path, const std::string &content) {
 static bool ends_with(const std::string &value, const std::string &suffix) {
     return value.size() >= suffix.size() && value.compare(value.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
+
+// Replays are gzip files on disk, but the HTTP API keeps returning plain JSON.
+// Compression runs in replay_pool, never on the authoritative game loop.
+static void write_replay_gzip_atomic(const fs::path &path, const std::string &content) {
+    fs::create_directories(path.parent_path());
+    auto temporary = path; temporary += ".tmp";
+    gzFile output = gzopen(temporary.c_str(), "wb6");
+    if (!output) throw std::runtime_error("cannot open compressed replay for writing");
+    size_t offset = 0;
+    while (offset < content.size()) {
+        const auto chunk = static_cast<unsigned int>(std::min<size_t>(content.size() - offset, 1u << 20));
+        const int written = gzwrite(output, content.data() + offset, chunk);
+        if (written <= 0) {
+            gzclose(output);
+            std::error_code ignore; fs::remove(temporary, ignore);
+            throw std::runtime_error("compressed replay write failed");
+        }
+        offset += static_cast<size_t>(written);
+    }
+    if (gzclose(output) != Z_OK) {
+        std::error_code ignore; fs::remove(temporary, ignore);
+        throw std::runtime_error("compressed replay close failed");
+    }
+    std::error_code error;
+    fs::rename(temporary, path, error);
+    if (error) {
+        std::error_code ignore; fs::remove(temporary, ignore);
+        throw std::runtime_error("compressed replay rename failed: " + error.message());
+    }
+}
+
+static std::string read_replay_text(const fs::path &path) {
+    if (!ends_with(path.string(), ".gz")) return read_text(path);
+    gzFile input = gzopen(path.c_str(), "rb");
+    if (!input) throw std::runtime_error("cannot open compressed replay");
+    std::string content;
+    char buffer[65536];
+    for (;;) {
+        const int count = gzread(input, buffer, sizeof(buffer));
+        if (count > 0) {
+            content.append(buffer, static_cast<size_t>(count));
+            // Local administrators own these files; the cap also prevents a bad
+            // archive from expanding without bound inside an API worker.
+            if (content.size() > 512u * 1024u * 1024u) {
+                gzclose(input);
+                throw std::runtime_error("compressed replay expands beyond 512MB");
+            }
+        } else if (count == 0) {
+            break;
+        } else {
+            int code = Z_OK;
+            const char *message = gzerror(input, &code);
+            const std::string detail = message ? message : "unknown gzip error";
+            gzclose(input);
+            throw std::runtime_error("compressed replay read failed: " + detail);
+        }
+    }
+    if (gzclose(input) != Z_OK) throw std::runtime_error("compressed replay close failed");
+    return content;
+}
+
+static long long replay_id_from_filename(const std::string &name) {
+    if (name.rfind("replay-", 0) != 0) return 0;
+    size_t suffix_size = 0;
+    if (ends_with(name, ".json.gz")) suffix_size = 8;
+    else if (ends_with(name, ".json")) suffix_size = 5;
+    else return 0;
+    if (name.size() <= 7 + suffix_size) return 0;
+    const std::string digits = name.substr(7, name.size() - 7 - suffix_size);
+    if (digits.empty() || !std::all_of(digits.begin(), digits.end(), [](unsigned char c) { return std::isdigit(c); })) return 0;
+    try {
+        const long long id = std::stoll(digits);
+        return id > 0 ? id : 0;
+    } catch (...) {
+        return 0;
+    }
+}
+
+static fs::path find_replay_file(long long id) {
+    const fs::path base = fs::path("replays") / ("replay-" + std::to_string(id));
+    const fs::path compressed = base.string() + ".json.gz";
+    if (fs::is_regular_file(compressed)) return compressed;
+    const fs::path plain = base.string() + ".json";
+    if (fs::is_regular_file(plain)) return plain;
+    return {};
+}
+
 static std::string content_type(const std::string &path) {
     if (ends_with(path, ".html")) return "text/html; charset=utf-8";
     if (ends_with(path, ".css")) return "text/css; charset=utf-8";
@@ -108,17 +196,14 @@ void ArenaServer::load_replay_catalog() {
     if (!fs::exists("replays")) return;
     for (const auto &entry : fs::directory_iterator("replays")) {
         if (!entry.is_regular_file()) continue;
-        const std::string name = entry.path().filename().string();
-        if (name.rfind("replay-", 0) != 0 || !ends_with(name, ".json")) continue;
-        const std::string digits = name.substr(7, name.size() - 12);
-        if (digits.empty() || !std::all_of(digits.begin(), digits.end(), [](unsigned char c) { return std::isdigit(c); })) continue;
-        try { replay_ids.insert(std::stoll(digits)); } catch (...) { /* Ignore malformed replay names. */ }
+        const long long id = replay_id_from_filename(entry.path().filename().string());
+        if (id > 0) replay_ids.insert(id);
     }
     prune_replay_storage();  // Respect the storage cap even after offline file changes.
 }
 
-// Delete the oldest replay files until replays/ fits inside replay_storage_gb.
-// The newest replay stays regardless of how small the configured cap is.
+// Delete the oldest replay files until their on-disk bytes fit replay_storage_gb.
+// Both legacy .json and compressed .json.gz files count; the newest always stays.
 void ArenaServer::prune_replay_storage() {
     if (!fs::exists("replays")) return;
     const long long target = static_cast<long long>(replay_storage_gb) * 1000000000LL;
@@ -126,12 +211,13 @@ void ArenaServer::prune_replay_storage() {
     long long total = 0;
     for (const auto &entry : fs::directory_iterator("replays")) {
         if (!entry.is_regular_file()) continue;
-        total += static_cast<long long>(entry.file_size());
-        const std::string name = entry.path().filename().string();
-        if (name.rfind("replay-", 0) != 0 || !ends_with(name, ".json")) continue;
-        const std::string digits = name.substr(7, name.size() - 12);
-        if (digits.empty() || !std::all_of(digits.begin(), digits.end(), [](unsigned char c) { return std::isdigit(c); })) continue;
-        try { files.emplace_back(std::stoll(digits), entry.path()); } catch (...) { /* Ignore malformed replay names. */ }
+        const long long id = replay_id_from_filename(entry.path().filename().string());
+        if (id <= 0) continue;
+        std::error_code size_error;
+        const auto size = static_cast<long long>(entry.file_size(size_error));
+        if (size_error) continue;
+        total += size;
+        files.emplace_back(id, entry.path());
     }
     std::sort(files.begin(), files.end());
     size_t index = 0;
@@ -807,12 +893,22 @@ void ArenaServer::on_http(handle handle) {
         connection->set_body(health.dump()); return;
     }
     if (path == "/api/replays/latest") {
-        if (!fs::exists("replays/latest.json")) {
+        // latest.json used to duplicate the entire newest replay. Resolve the
+        // catalog instead; keep the legacy file only as a migration fallback.
+        fs::path file;
+        if (!replay_ids.empty()) file = find_replay_file(*replay_ids.rbegin());
+        if (file.empty() && fs::is_regular_file("replays/latest.json")) file = "replays/latest.json";
+        if (file.empty()) {
             connection->set_status(websocketpp::http::status_code::not_found);
             connection->set_body("{\"error\":\"No replay is available yet\"}"); return;
         }
-        connection->append_header("Content-Type", "application/json; charset=utf-8");
-        connection->set_body(read_text("replays/latest.json")); return;
+        try {
+            connection->append_header("Content-Type", "application/json; charset=utf-8");
+            connection->set_body(read_replay_text(file)); return;
+        } catch (const std::exception &error) {
+            connection->set_status(websocketpp::http::status_code::internal_server_error);
+            connection->set_body(json{{"error", error.what()}}.dump()); return;
+        }
     }
     if (path == "/api/rankings") {
         connection->append_header("Content-Type", "application/json; charset=utf-8");
@@ -828,14 +924,19 @@ void ArenaServer::on_http(handle handle) {
         const bool numeric = !id.empty() && std::all_of(id.begin(), id.end(), [](unsigned char c) { return std::isdigit(c); });
         long long replay_id = 0;
         if (numeric) { try { replay_id = std::stoll(id); } catch (...) { replay_id = 0; } }
-        const fs::path file = "replays/replay-" + id + ".json";
-        if (!numeric || replay_id <= 0 || !replay_ids.count(replay_id) || !fs::is_regular_file(file)) {
+        const fs::path file = replay_id > 0 && replay_ids.count(replay_id) ? find_replay_file(replay_id) : fs::path{};
+        if (!numeric || replay_id <= 0 || file.empty()) {
             connection->set_status(websocketpp::http::status_code::not_found);
             connection->append_header("Content-Type", "application/json; charset=utf-8");
             connection->set_body("{\"error\":\"Replay not found\"}"); return;
         }
-        connection->append_header("Content-Type", "application/json; charset=utf-8");
-        connection->set_body(read_text(file)); return;
+        try {
+            connection->append_header("Content-Type", "application/json; charset=utf-8");
+            connection->set_body(read_replay_text(file)); return;
+        } catch (const std::exception &error) {
+            connection->set_status(websocketpp::http::status_code::internal_server_error);
+            connection->set_body(json{{"error", error.what()}}.dump()); return;
+        }
     }
     if (path == "/api/history/clear") {
         std::string error;
@@ -961,8 +1062,8 @@ void ArenaServer::save_replay() {
         try {
             const std::string content = replay.dump();
             fs::create_directories("replays");
-            write_atomic("replays/replay-" + std::to_string(stamp) + ".json", content);
-            write_atomic("replays/latest.json", content);
+            write_replay_gzip_atomic("replays/replay-" + std::to_string(stamp) + ".json.gz", content);
+            // No latest.json duplicate: the HTTP endpoint resolves replay_ids.rbegin().
         } catch (const std::exception &error) {
             std::cerr << "Replay write failed: " << error.what() << '\n';
         }

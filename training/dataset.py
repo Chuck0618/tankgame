@@ -13,6 +13,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import multiprocessing as mp
 from pathlib import Path
@@ -22,6 +23,25 @@ import numpy as np
 from training.features import MOVE_INDEX, OBS_DIM, WINDOW, encode_snapshot
 
 DEFAULT_REPLAYS = Path(__file__).resolve().parents[1] / "replays"
+
+
+def replay_id(path) -> int:
+    """Return the nanosecond ID from either replay-ID.json or replay-ID.json.gz."""
+    name = Path(path).name
+    for suffix in (".json.gz", ".json"):
+        if name.startswith("replay-") and name.endswith(suffix):
+            return int(name[7:-len(suffix)])
+    raise ValueError(f"not a replay filename: {name}")
+
+
+def load_replay(path) -> dict:
+    """Read both legacy plain JSON and the current gzip-at-rest replay format."""
+    path = Path(path)
+    if path.name.endswith(".json.gz"):
+        with gzip.open(path, "rt", encoding="utf-8") as stream:
+            return json.load(stream)
+    with path.open("r", encoding="utf-8") as stream:
+        return json.load(stream)
 
 
 def window_index(path: str, window: int = WINDOW):
@@ -63,12 +83,12 @@ def build_window(obs: np.ndarray, idx: np.ndarray, part: np.ndarray, window: int
 def extract(args: tuple) -> dict | None:
     path, teachers, min_points = args
     try:
-        replay = json.loads(Path(path).read_text(encoding="utf-8"))
+        replay = load_replay(path)
         standings = {row["name"]: row for row in replay["result"]["standings"]}
         frames = replay["snapshots"]
         if len(frames) < 30:
             return None
-        match_id = int(Path(path).stem.split("-")[-1]) % (2 ** 31)
+        match_id = replay_id(path) % (2 ** 31)
         out_obs, out_move, out_fire, out_tank, out_match, out_frame = [], [], [], [], [], []
         used_teachers = []
         for tank_index, teacher in enumerate(teachers):
@@ -114,8 +134,13 @@ def main() -> int:
     options = parser.parse_args()
 
     teachers = [name for name in options.teachers.split(",") if name]
-    files = sorted(Path(options.replays).glob("replay-*.json"),
-                   key=lambda p: int(p.stem.split("-")[-1]), reverse=True)
+    # If a migration left both encodings of one match, prefer the gzip copy and
+    # never count its trajectory twice.
+    by_id = {}
+    for pattern in ("replay-*.json", "replay-*.json.gz"):
+        for path in Path(options.replays).glob(pattern):
+            by_id[replay_id(path)] = path
+    files = sorted(by_id.values(), key=replay_id, reverse=True)
     jobs = [(path, teachers, options.min_points) for path in files[: options.limit]]
     print(f"scanning {len(jobs)} replays with teachers {teachers}", flush=True)
 
